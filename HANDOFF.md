@@ -1,6 +1,6 @@
 # HANDOFF · Control de Etapas (Ciclismo)
 
-Documento de contexto para retomar el proyecto en un chat nuevo. Última actualización: 6 sep 2026 (commit `fadf8f4`, cache-busting `?v=8`).
+Documento de contexto para retomar el proyecto en un chat nuevo. Última actualización: dic 2026 (desempate UCI, orden de llegada y sanciones; cache-busting `?v=9`).
 
 ## 1. Qué es y para quién
 
@@ -50,8 +50,8 @@ estado = {
   puntuacion: { metasVolantes:{pos:pts}, top10:{pos:pts}, montana:{catPremio:{pos:pts}} },
   corredores: [ { id, dorsal, nombre, uciid, categoria, nac, equipo } ],
   etapas: [ {
-    id, numero, nombre, fecha, salida, recorrido, km,
-    resultados: { [corredorId]: { estado:"ok|DNF|DNS|DSQ", tiempo:"h:mm:ss(.d)", puntos } },
+    id, numero, nombre, fecha, salida, recorrido, km, tipo: "linea"|"cri"|"cre",
+    resultados: { [corredorId]: { estado:"ok|DNF|DNS|DSQ", tiempo:"h:mm:ss(.d)", puntos, llegada:"N", sancion:"m:ss" } },
     metas:   [ { id, nombre, cats: null | [categorias], ganadoresPorCat: { categoria: { pos: corredorId } } } ],
     montana: [ { id, nombre, categoria: "3"|"4", cats: null | [...], ganadoresPorCat: {...} } ]
   } ],
@@ -73,12 +73,16 @@ estado = {
 - **Equipos, diaria:** suma de los 3 mejores tiempos del equipo en la etapa. Empate: suma de los puestos de esos 3 → mejor corredor. Equipos con menos de 3 tiempos quedan fuera.
 - **Equipos, general:** suma de los 3 mejores tiempos de todas las etapas. Empate: más 1os/2os puestos en la clasificación por equipos de etapa → mejor corredor en la general individual.
 - **Orden de caravana (rifa):** primero equipos de 5-6 corredores, luego 4-3, luego menos de 3; sorteo aleatorio dentro de cada grupo.
+- **General individual por tiempos (UCI Art. 2.6.015):** suma de tiempos de etapa en **segundos enteros** (se descartan fracciones) **+ sanciones**. Desempate: (1) fracciones de segundo de las contrarrelojes individuales/prólogo (`tipo:"cri"`), (2) suma de puestos de etapa sin contar la contrarreloj por equipos (`tipo:"cre"`), (3) puesto en la última etapa. La tabla muestra "Suma puestos" y, si hay empates, la columna "Desempate" con el criterio que decidió.
+- **Puesto de etapa:** en línea/CRE se ordena por segundos enteros y, dentro del mismo segundo, por el **orden de llegada de los jueces** (`llegada`). En CRI cuentan las fracciones. `llegada` se llena sola con el cronómetro (orden de marcado) o con el CSV (columna `llegada`/`orden`/`pos` si viene, si no el orden de las filas) y se corrige a mano en Registro del día. Validado con el Excel oficial Vuelta a San Carlos 2025: sin el orden de llegada cambiaban 79/112 puestos de la etapa 1 y se invertían los empates.
+- **Sanciones:** por corredor y etapa (columna "Sanción", m:ss). Se suman solo en la general individual; no cambian el puesto de la etapa.
 - Las 5 clasificaciones del reglamento: General individual (amarillo), Metas volantes (verde), Montaña (puntos rojos), Ganador de etapa (azul), Equipos.
 
 ## 6. Pendientes y decisiones abiertas
 
-1. **Desempate de la General individual por tiempos: Nancy debe indicar el criterio.** La guía solo cita "Art. 2.6.015 UCI" sin detallarlo. Hoy los empates quedan sin criterio adicional.
-2. **Datos reales para validar:** Nancy va a conseguir los datos de una vuelta ya disputada (la guía técnica es de la Vuelta Juvenil 2026; no trae resultados) para comprobar que las clasificaciones coincidan con las oficiales. Idealmente: CSV de corredores, tiempos por etapa, ganadores de metas y montaña.
+1. **Desempate de la General: HECHO** (UCI 2.6.015, ver §5). Confirmado con Nancy: segundos enteros y puesto de etapa por orden de llegada de jueces.
+2. **Validación con datos reales:** Vuelta a San Carlos 2025 (`VUELTA A SAN CARLOS 2025.xlsx` en el repo; etapa 4 incompleta, era copia de la etapa 2) → General tras etapa 3 coincide **98/98** con orden de llegada + sanciones. Script: cargar `RES_ETAPAn` filas 13-135 (POS=llegada, F=tiempo en fracción de día) y comparar con la General (filas 188+). Se entregó `... - corregido.xlsx`: en la General de la etapa 3 el 3.er criterio ordenaba POS_HOY descendente (`ORDEN3,-1`) y SUM_POS sumaba posiciones de la General de días previos en vez de puestos de etapa. Pendiente: Nancy sube **"Vuelta Femenina 2025"** para validar también metas, montaña y equipos.
+2b. En San Carlos hubo montaña de 1.ª (10/8/6/4/2/1), 2.ª y 3.ª categoría; la app trae 3.ª y 4.ª por defecto (se pueden agregar categorías en Puntuación). Evaluar si agregar 1.ª y 2.ª por defecto.
 3. **Tabla "Top 10" de Puntuación:** se puede editar pero **ninguna clasificación la usa todavía**. Confirmar con Nancy si hace falta (clasificación por puntos de llegada) o si se quita.
 4. **Ganador de etapa (suéter azul):** está implícito en la tabla de tiempos del día; no hay vista propia.
 5. **Almacenamiento en la nube (Opción C, decidido para más adelante):** híbrido = offline con `localStorage` + botón de sincronizar con **Cloudflare Workers KV** (ya tiene plan pago $5/mes), para usar varios dispositivos en el evento real. Hacerlo solo cuando la app esté validada con datos reales.
@@ -109,3 +113,4 @@ estado = {
 10. Contador y numeración de metas/premios; campo de nombre ancho.
 11. Categoría como desplegable; metas/premios con categorías aplicables.
 12. Cache-busting (`?v=N`) y CSV de tiempos en el Registro del día.
+13. Tipo de etapa (en línea / CRI / CRE), orden de llegada, sanciones en tiempo y desempate UCI de la general (`?v=9`).

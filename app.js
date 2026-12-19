@@ -20,6 +20,13 @@ const PUNTUACION_DEFECTO = {
   }
 };
 
+// Tipos de etapa (afectan el desempate de la general, Art. 2.6.015 UCI)
+const TIPOS_ETAPA = {
+  linea: "En línea",
+  cri: "Contrarreloj individual / prólogo",
+  cre: "Contrarreloj por equipos"
+};
+
 let estado = {
   evento: { nombre: "", organiza: "", comisario: "", tipo: "tiempo", esquemaPuntos: "" },
   puntuacion: JSON.parse(JSON.stringify(PUNTUACION_DEFECTO)),
@@ -69,6 +76,7 @@ function migrar() {
     if (e.salida === undefined) e.salida = "";
     if (e.recorrido === undefined) e.recorrido = "";
     if (e.km === undefined) e.km = "";
+    if (!e.tipo) e.tipo = "linea"; // linea | cri (contrarreloj individual/prólogo) | cre (contrarreloj por equipos)
     // Migración a Opción B: convertir ganadores {pos:id} en ganadoresPorCat {categoria:{pos:id}}
     e.metas.forEach((m) => { migrarGanadores(m); if (m.cats === undefined) m.cats = null; });
     e.montana.forEach((pm) => { migrarGanadores(pm); if (pm.cats === undefined) pm.cats = null; });
@@ -313,7 +321,7 @@ function nuevaEtapa() {
     id: uid(), numero,
     nombre: `Etapa ${numero}`,
     fecha: new Date().toISOString().slice(0, 10),
-    salida: "", recorrido: "", km: "",
+    salida: "", recorrido: "", km: "", tipo: "linea",
     resultados: {}, metas: [], montana: []
   };
   estado.etapas.push(etapa);
@@ -437,6 +445,11 @@ function renderCompetencia() {
             <label>Fecha <input type="date" class="comp-input" value="${escapeHtml(e.fecha)}" data-eta="${e.id}:fecha" /></label>
             <label>Hora de salida <input type="time" step="1" class="comp-input" value="${escapeHtml(e.salida)}" data-eta="${e.id}:salida" /></label>
             <label>Distancia (km) <input type="text" class="comp-input" value="${escapeHtml(e.km)}" placeholder="Ej: 102,0" data-eta="${e.id}:km" /></label>
+            <label>Tipo de etapa
+              <select class="comp-input" data-eta="${e.id}:tipo">
+                ${Object.entries(TIPOS_ETAPA).map(([k, v]) => `<option value="${k}" ${(e.tipo || "linea") === k ? "selected" : ""}>${v}</option>`).join("")}
+              </select>
+            </label>
           </div>
           <label class="inline" style="max-width:none">Recorrido
             <input type="text" class="comp-input" value="${escapeHtml(e.recorrido)}" placeholder="Ej: Quepos-Dominical-Ciudad Cortés-Palmar Norte" data-eta="${e.id}:recorrido" />
@@ -555,6 +568,17 @@ function imprimirCompetencia() {
   window.print();
 }
 
+// Segundos enteros (se ignoran fracciones; el margen evita errores de coma flotante)
+function segEnteros(seg) { return Math.floor(seg + 1e-6); }
+// Orden de llegada como número (sin dato = al final)
+function numLlegada(v) { const n = parseInt(v, 10); return isNaN(n) ? 1e9 : n; }
+// Siguiente número de llegada libre en una etapa
+function siguienteLlegada(etapa) {
+  let max = 0;
+  Object.values(etapa.resultados || {}).forEach((r) => { const n = parseInt(r.llegada, 10); if (!isNaN(n) && n > max) max = n; });
+  return max + 1;
+}
+
 /* Calcula posiciones de una etapa según tipo */
 function calcularPosicionesEtapa(etapa) {
   const tipo = estado.evento.tipo;
@@ -564,7 +588,18 @@ function calcularPosicionesEtapa(etapa) {
   });
 
   if (tipo === "tiempo") {
-    activos.sort((a, b) => tiempoASegundos(etapa.resultados[a.id].tiempo) - tiempoASegundos(etapa.resultados[b.id].tiempo));
+    // En línea / CRE el tiempo cuenta en segundos enteros y, dentro del mismo segundo,
+    // decide el orden de llegada de los jueces. En contrarreloj individual cuentan las fracciones.
+    const conFracciones = etapa.tipo === "cri";
+    activos.sort((a, b) => {
+      const ra = etapa.resultados[a.id], rb = etapa.resultados[b.id];
+      const sa = tiempoASegundos(ra.tiempo), sb = tiempoASegundos(rb.tiempo);
+      const ka = conFracciones ? sa : segEnteros(sa), kb = conFracciones ? sb : segEnteros(sb);
+      if (ka !== kb) return ka - kb;
+      const la = numLlegada(ra.llegada), lb = numLlegada(rb.llegada);
+      if (la !== lb) return la - lb;
+      return sa - sb;
+    });
   } else {
     // por puntos manuales: si el usuario ingresa puntos directamente, ordena por puntos desc;
     // si usa esquema, se asigna por orden de "posicion" manual. Aquí ordenamos por puntos ingresados.
@@ -628,6 +663,8 @@ function renderEtapa() {
       <td>${escapeHtml(c.categoria)}</td>
       <td>${escapeHtml(c.equipo)}</td>
       <td>${inputResultado}</td>
+      ${tipo === "tiempo" ? `<td><input type="number" min="1" step="1" class="input-corto" title="Orden de llegada (jueces)" value="${escapeHtml(r.llegada || "")}" data-llegada="${c.id}" /></td>
+      <td><input type="text" class="input-corto" placeholder="m:ss" title="Sanción en tiempo (se suma en la general)" value="${escapeHtml(r.sancion || "")}" data-sancion="${c.id}" /></td>` : ""}
       <td>
         <select data-estado="${c.id}">
           <option value="ok" ${r.estado === "ok" ? "selected" : ""}>OK</option>
@@ -647,6 +684,17 @@ function renderEtapa() {
     el.addEventListener("change", () => { resultadoDe(e, el.dataset.puntos).puntos = el.value; guardar(); renderEtapa(); }));
   tbody.querySelectorAll("[data-estado]").forEach((el) =>
     el.addEventListener("change", () => { resultadoDe(e, el.dataset.estado).estado = el.value; guardar(); renderEtapa(); }));
+  tbody.querySelectorAll("[data-llegada]").forEach((el) =>
+    el.addEventListener("change", () => { resultadoDe(e, el.dataset.llegada).llegada = el.value.trim(); guardar(); renderEtapa(); }));
+  tbody.querySelectorAll("[data-sancion]").forEach((el) =>
+    el.addEventListener("change", () => {
+      const v = el.value.trim();
+      if (v && tiempoASegundos(v) == null) { alert("Sanción inválida. Usá m:ss (ej: 0:30 o 1:00)."); el.value = resultadoDe(e, el.dataset.sancion).sancion || ""; return; }
+      resultadoDe(e, el.dataset.sancion).sancion = v; guardar(); renderEtapa();
+    }));
+  const thLl = $("#th-llegada"), thSa = $("#th-sancion");
+  if (thLl) thLl.classList.toggle("hidden", tipo !== "tiempo");
+  if (thSa) thSa.classList.toggle("hidden", tipo !== "tiempo");
 }
 
 function badgeEstado(est) {
@@ -660,8 +708,14 @@ function calcularGeneral() {
   const tipo = estado.evento.tipo;
   const esquema = esquemaPuntosArray();
 
+  // Puestos de cada etapa (para el desempate) y última etapa corrida
+  const posEtapa = {};
+  if (tipo === "tiempo") estado.etapas.forEach((e) => { posEtapa[e.id] = calcularPosicionesEtapa(e); });
+  const ultimaEtapa = estado.etapas[estado.etapas.length - 1];
+
   const filas = estado.corredores.map((c) => {
-    let totalSeg = 0, totalPuntos = 0, etapasValidas = 0, penalizado = false;
+    let totalSeg = 0, totalPuntos = 0, etapasValidas = 0, sancionSeg = 0;
+    let fraccionesCRI = 0, sumaPuestos = 0, ultimoPuesto = 9999;
     let estadoFinal = "ok";
 
     estado.etapas.forEach((e) => {
@@ -672,7 +726,14 @@ function calcularGeneral() {
       if (tipo === "tiempo") {
         const s = tiempoASegundos(r.tiempo);
         if (s == null) { estadoFinal = marcarNoFinaliza(estadoFinal, "DNS"); return; }
-        totalSeg += s;
+        // UCI 2.6.015: la general suma segundos enteros (+ sanciones)
+        const sanc = tiempoASegundos(r.sancion) || 0;
+        totalSeg += segEnteros(s) + sanc;
+        sancionSeg += sanc;
+        if (e.tipo === "cri") fraccionesCRI += s - segEnteros(s);
+        const puesto = posEtapa[e.id][c.id] || 9999;
+        if (e.tipo !== "cre") sumaPuestos += puesto;
+        if (e === ultimaEtapa) ultimoPuesto = puesto;
         etapasValidas++;
       } else {
         let pts = parseFloat(r.puntos);
@@ -687,6 +748,10 @@ function calcularGeneral() {
     return {
       corredor: c,
       totalSeg,
+      sancionSeg,
+      fraccionesCRI,
+      sumaPuestos,
+      ultimoPuesto,
       totalPuntos,
       etapasValidas,
       estadoFinal,
@@ -698,8 +763,17 @@ function calcularGeneral() {
   if (tipo === "tiempo") {
     filas.sort((a, b) => {
       if (a.finalizoTodas !== b.finalizoTodas) return a.finalizoTodas ? -1 : 1;
-      return a.totalSeg - b.totalSeg;
+      if (a.totalSeg !== b.totalSeg) return a.totalSeg - b.totalSeg;
+      return criterioDesempate(a, b).cmp;
     });
+    // Anota qué criterio decidió cada empate de tiempo (solo entre clasificados)
+    for (let i = 1; i < filas.length; i++) {
+      const a = filas[i - 1], b = filas[i];
+      if (!a.finalizoTodas || !b.finalizoTodas || a.totalSeg !== b.totalSeg) continue;
+      const d = criterioDesempate(a, b);
+      a.desempate = a.desempate || d.texto;
+      b.desempate = d.texto;
+    }
   } else {
     filas.sort((a, b) => b.totalPuntos - a.totalPuntos);
   }
@@ -712,6 +786,18 @@ function calcularGeneral() {
   });
 
   return filas;
+}
+
+// Desempate de la general por tiempos (UCI Art. 2.6.015):
+// 1) fracciones de segundo de las contrarrelojes individuales (incl. prólogo)
+// 2) suma de puestos en cada etapa (sin contar la contrarreloj por equipos)
+// 3) puesto en la última etapa corrida
+function criterioDesempate(a, b) {
+  const fa = Math.round(a.fraccionesCRI * 1000), fb = Math.round(b.fraccionesCRI * 1000);
+  if (fa !== fb) return { cmp: fa - fb, texto: "Décimas en contrarreloj" };
+  if (a.sumaPuestos !== b.sumaPuestos) return { cmp: a.sumaPuestos - b.sumaPuestos, texto: "Suma de puestos de etapa" };
+  if (a.ultimoPuesto !== b.ultimoPuesto) return { cmp: a.ultimoPuesto - b.ultimoPuesto, texto: "Puesto en la última etapa" };
+  return { cmp: 0, texto: "Empate sin resolver" };
 }
 
 function marcarNoFinaliza(actual, nuevo) {
@@ -759,9 +845,10 @@ function renderGeneral() {
   const tbody = $("#tabla-general tbody");
 
   const lider = filas.find((f) => f.posicion === 1);
+  const hayEmpates = filas.some((f) => f.desempate);
 
   thead.innerHTML = tipo === "tiempo"
-    ? `<tr><th>Pos.</th><th>Dorsal</th><th>Nombre</th><th>Categoría</th><th>Equipo</th><th>Tiempo total</th><th>Diferencia</th><th>Etapas</th></tr>`
+    ? `<tr><th>Pos.</th><th>Dorsal</th><th>Nombre</th><th>Categoría</th><th>Equipo</th><th>Tiempo total</th><th>Diferencia</th><th>Suma puestos</th><th>Etapas</th>${hayEmpates ? "<th>Desempate</th>" : ""}</tr>`
     : `<tr><th>Pos.</th><th>Dorsal</th><th>Nombre</th><th>Categoría</th><th>Equipo</th><th>Puntos</th><th>Etapas</th></tr>`;
 
   tbody.innerHTML = "";
@@ -780,9 +867,11 @@ function renderGeneral() {
         <td>${escapeHtml(c.nombre)}</td>
         <td>${escapeHtml(c.categoria)}</td>
         <td>${escapeHtml(c.equipo)}</td>
-        <td>${f.finalizoTodas ? segundosATiempo(f.totalSeg) : segundosATiempo(f.totalSeg) + " *"}</td>
+        <td>${f.finalizoTodas ? segundosATiempo(f.totalSeg) : segundosATiempo(f.totalSeg) + " *"}${f.sancionSeg ? ` <span class="muted" title="Incluye sanciones">(+${segundosATiempo(f.sancionSeg)} sanc.)</span>` : ""}</td>
         <td>${dif}</td>
-        <td>${f.etapasValidas}/${estado.etapas.length}</td>`;
+        <td>${f.finalizoTodas ? f.sumaPuestos : ""}</td>
+        <td>${f.etapasValidas}/${estado.etapas.length}</td>
+        ${hayEmpates ? `<td>${f.desempate ? escapeHtml(f.desempate) : ""}</td>` : ""}`;
     } else {
       tr.innerHTML = `
         <td>${f.posicion || badgeEstado(f.estadoFinal)}</td>
@@ -871,6 +960,7 @@ function cronoMarcar() {
   }
   r.tiempo = tiempoStr;
   r.estado = "ok";
+  if (!r.llegada) r.llegada = String(siguienteLlegada(e));
   guardar();
 
   $("#crono-ultimo").textContent = `✓ ${c.nombre} (dorsal ${dorsal}) → ${tiempoStr}`;
@@ -914,6 +1004,7 @@ function importarTiempos(file) {
         primera.forEach((c, i) => {
           if (["dorsal", "numero", "nro", "#", "num"].includes(c)) idx.dorsal = i;
           else if (["tiempo", "time", "tiempos"].includes(c)) idx.tiempo = i;
+          else if (["llegada", "orden", "orden de llegada", "pos", "puesto"].includes(c)) idx.llegada = i;
         });
         if (idx.dorsal === -1 || idx.tiempo === -1) idx = { dorsal: 0, tiempo: 1 };
       }
@@ -931,6 +1022,10 @@ function importarTiempos(file) {
         const res = resultadoDe(e, c.id);
         res.tiempo = tiempoStr;
         res.estado = "ok";
+        // Orden de llegada: columna del CSV si viene; si no, el orden de las filas
+        const llegCsv = idx.llegada != null ? parseInt((f[idx.llegada] || "").trim(), 10) : NaN;
+        if (!isNaN(llegCsv)) res.llegada = String(llegCsv);
+        else if (!res.llegada) res.llegada = String(siguienteLlegada(e));
         actualizados++;
       }
       guardar();

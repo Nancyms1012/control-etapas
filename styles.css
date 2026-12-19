@@ -278,3 +278,6 @@ hr { border: none; border-top: 1px solid var(--gris-borde); margin: 16px 0; }
   th, td { border-bottom: 1px solid #999; }
   .table-wrap { overflow: visible; }
 }
+
+/* Registro del día: columnas cortas (llegada, sanción) */
+.input-corto { width: 70px; }
