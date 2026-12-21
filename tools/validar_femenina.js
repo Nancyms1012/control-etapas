@@ -1,0 +1,15 @@
+const fs=require('fs'),vm=require('vm');
+const src=fs.readFileSync(require('path').join(__dirname,'..','app.js'),'utf8');
+const stub=()=>new Proxy(function(){},{get:(t,k)=>k==='value'?'':stub(),apply:()=>stub()});
+const ctx={document:{addEventListener(){},querySelector:()=>stub(),querySelectorAll:()=>[]},localStorage:{getItem:()=>null,setItem(){}},console,window:{},confirm:()=>true,alert(){}};
+vm.createContext(ctx); vm.runInContext(src+';this.__api={get estado(){return estado},calcularGeneral,calcularPosicionesEtapa};',ctx);
+const api=ctx.__api,d=JSON.parse(fs.readFileSync('femenina.json')),e=api.estado;
+const ros={};[1,2].forEach(n=>d.etapas[n].forEach(r=>ros[r.dorsal]=ros[r.dorsal]||r));
+e.corredores=Object.keys(ros).sort((a,b)=>a-b).map(k=>({id:'c'+k,dorsal:k,nombre:ros[k].nombre,categoria:ros[k].cat,equipo:ros[k].equipo}));
+e.etapas=[1,2].map(n=>{const res={};d.etapas[n].forEach(r=>{const t=r.tiempo,num=t&&!isNaN(parseFloat(t));res['c'+r.dorsal]=num?{estado:'ok',tiempo:String(parseFloat(t)*86400),puntos:'',llegada:r.pos}:{estado:t||'DNS',tiempo:'',puntos:''};});return {id:'e'+n,tipo:'linea',resultados:res,metas:[],montana:[]};});
+e.evento.tipo='tiempo';
+const gen=api.calcularGeneral().filter(f=>f.posicion),xl=d.general;
+const dif=xl.map((r,i)=>[i+1,r.dorsal,gen[i]&&gen[i].corredor.dorsal]).filter(x=>x[1]!==x[2]);
+console.log('clasificadas excel',xl.length,'app',gen.length,'iguales',xl.length-dif.length,'dif',JSON.stringify(dif.slice(0,20)));
+const sumDif=xl.filter((r,i)=>gen[i]&&String(gen[i].sumaPuestos)!==r.sumpos).length; console.log('suma de puestos distinta:',sumDif);
+gen.filter(f=>f.desempate&&f.desempate!=='Suma de puestos de etapa').forEach(f=>console.log(' pos',f.posicion,f.corredor.dorsal,f.desempate,f.sumaPuestos,f.ultimoPuesto));

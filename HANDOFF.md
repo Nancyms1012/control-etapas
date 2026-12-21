@@ -1,6 +1,6 @@
 # HANDOFF · Control de Etapas (Ciclismo)
 
-Documento de contexto para retomar el proyecto en un chat nuevo. Última actualización: dic 2026 (desempate UCI, orden de llegada y sanciones; cache-busting `?v=9`).
+Documento de contexto para retomar el proyecto en un chat nuevo. Última actualización: dic 2026 (desempate UCI, orden de llegada, sanciones y Boletín diario; cache-busting `?v=10`). Ver también `.kiro/steering/proyecto-control-etapas.md` (contexto corto para el agente).
 
 ## 1. Qué es y para quién
 
@@ -22,6 +22,9 @@ HTML + CSS + JS puro, sin backend ni build.
 | `app.js` | Toda la lógica (~2000 líneas) |
 | `README.md` | Descripción de funciones para usuarios |
 | `Guia-Tecnica-VUELTA-JUVENIL-26.pdf` | Reglamento de la Vuelta Juvenil 2026 (referencia de reglas) |
+| `VUELTA A SAN CARLOS 2025.xlsx`, `... - corregido.xlsx`, `VUELTA FEMENINA 2025.xlsx` | Excel reales de Nancy, para validar la app (ver `tools/`). Contienen nombres y UCI ID de resultados ya publicados |
+| `CLASIFICACION PRIMERA / QUINTA ETAPA VUELTA FEMENINA ... .pdf` | Boletines oficiales ya impresos: modelo del formato del Boletín |
+| `tools/` | Scripts Python/Node que cargan los Excel en `app.js` y comparan con la General oficial (ver `tools/README.md`) |
 
 - Persistencia: `localStorage`, clave **`controlEtapas_v1`**. Guardado automático en cada cambio.
 - Respaldo: exportar/importar `.json` (pestaña Respaldo). No hay sincronización entre dispositivos.
@@ -39,8 +42,11 @@ HTML + CSS + JS puro, sin backend ni build.
 5. **🟢 Metas Volantes**: general acumulada con filtro por categoría.
 6. **🔴 Montaña**: general acumulada con filtro por categoría.
 7. **👥 Equipos**: clasificación diaria y general por equipos + **Orden de Caravana** (rifa).
-8. **Puntuación**: tablas de puntos editables (metas volantes, montaña por categoría, Top 10).
-9. **Respaldo**: exportar/importar JSON, borrar todo.
+8. **📰 Boletín** (nuevo): boletín diario de la etapa elegida, listo para imprimir/PDF (ver §5, "Boletín diario"). Lleva logo izquierdo/derecho, clase de la prueba, categorías a incluir y observaciones.
+9. **Puntuación**: tablas de puntos editables (metas volantes, montaña por categoría, **Top 10** = puntos de llegada que usa el Boletín).
+10. **Respaldo**: exportar/importar JSON, borrar todo.
+
+En **Registro del día → Tiempos** hay ahora columnas **Llegada** (orden de los jueces) y **Sanción** (m:ss); en **Datos de competencia** cada etapa tiene **Tipo de etapa** (en línea / contrarreloj individual-prólogo / contrarreloj por equipos).
 
 ## 4. Modelo de datos (`estado`)
 
@@ -76,14 +82,26 @@ estado = {
 - **General individual por tiempos (UCI Art. 2.6.015):** suma de tiempos de etapa en **segundos enteros** (se descartan fracciones) **+ sanciones**. Desempate: (1) fracciones de segundo de las contrarrelojes individuales/prólogo (`tipo:"cri"`), (2) suma de puestos de etapa sin contar la contrarreloj por equipos (`tipo:"cre"`), (3) puesto en la última etapa. La tabla muestra "Suma puestos" y, si hay empates, la columna "Desempate" con el criterio que decidió.
 - **Puesto de etapa:** en línea/CRE se ordena por segundos enteros y, dentro del mismo segundo, por el **orden de llegada de los jueces** (`llegada`). En CRI cuentan las fracciones. `llegada` se llena sola con el cronómetro (orden de marcado) o con el CSV (columna `llegada`/`orden`/`pos` si viene, si no el orden de las filas) y se corrige a mano en Registro del día. Validado con el Excel oficial Vuelta a San Carlos 2025: sin el orden de llegada cambiaban 79/112 puestos de la etapa 1 y se invertían los empates.
 - **Sanciones:** por corredor y etapa (columna "Sanción", m:ss). Se suman solo en la general individual; no cambian el puesto de la etapa.
+- **Boletín diario** (`construirBoletinHTML` / `renderBoletin` / `imprimirBoletin` / `initBoletin` en `app.js`): ver historial 14. Los puntos del boletín = Top 10 de llegada (Puntuación) + metas volantes; la montaña **no** suma. Estado en `estado.boletin = { etapaId, cats:[], notas }` y `estado.evento.{clase, logoIzq, logoDer}` (logos reducidos a 160 px de alto, guardados como data URL; entran en el respaldo JSON).
 - Las 5 clasificaciones del reglamento: General individual (amarillo), Metas volantes (verde), Montaña (puntos rojos), Ganador de etapa (azul), Equipos.
 
 ## 6. Pendientes y decisiones abiertas
 
 1. **Desempate de la General: HECHO** (UCI 2.6.015, ver §5). Confirmado con Nancy: segundos enteros y puesto de etapa por orden de llegada de jueces.
-2. **Validación con datos reales:** Vuelta a San Carlos 2025 (`VUELTA A SAN CARLOS 2025.xlsx` en el repo; etapa 4 incompleta, era copia de la etapa 2) → General tras etapa 3 coincide **98/98** con orden de llegada + sanciones. Script: cargar `RES_ETAPAn` filas 13-135 (POS=llegada, F=tiempo en fracción de día) y comparar con la General (filas 188+). Se entregó `... - corregido.xlsx`: en la General de la etapa 3 el 3.er criterio ordenaba POS_HOY descendente (`ORDEN3,-1`) y SUM_POS sumaba posiciones de la General de días previos en vez de puestos de etapa. Pendiente: Nancy sube **"Vuelta Femenina 2025"** para validar también metas, montaña y equipos.
+2. **Validación con datos reales** (hecho; ver `tools/`). **Vuelta Femenina 2025** (etapas 1-2): General 82/82 y suma de puestos igual; los 10 empates los resolvió el 3.er criterio igual que el Excel. Errores del Excel femenino detectados: en la hoja ETAPA2 la General (B105) termina en `{7;8;8}` y debería ser `{7;8;9}` (nunca mira POS_HOY); la hoja SANCIONES tiene DORSAL vacío y la General busca en `B15:B16` donde no hay nada (no se aplica ninguna sanción). Nancy dijo que va a cargar más datos de esta vuelta (etapas 3-5) para validar metas, montaña y equipos. **Vuelta a San Carlos 2025** (`VUELTA A SAN CARLOS 2025.xlsx` en el repo; etapa 4 incompleta, era copia de la etapa 2) → General tras etapa 3 coincide **98/98** con orden de llegada + sanciones. Script: cargar `RES_ETAPAn` filas 13-135 (POS=llegada, F=tiempo en fracción de día) y comparar con la General (filas 188+). Se entregó `... - corregido.xlsx`: en la General de la etapa 3 el 3.er criterio ordenaba POS_HOY descendente (`ORDEN3,-1`) y SUM_POS sumaba posiciones de la General de días previos en vez de puestos de etapa. Pendiente: Nancy sube **"Vuelta Femenina 2025"** para validar también metas, montaña y equipos.
 2b. En San Carlos hubo montaña de 1.ª (10/8/6/4/2/1), 2.ª y 3.ª categoría; la app trae 3.ª y 4.ª por defecto (se pueden agregar categorías en Puntuación). Evaluar si agregar 1.ª y 2.ª por defecto.
-3. **Tabla "Top 10" de Puntuación:** se puede editar pero **ninguna clasificación la usa todavía**. Confirmar con Nancy si hace falta (clasificación por puntos de llegada) o si se quita.
+3. **Tabla "Top 10" de Puntuación:** ya la usa el Boletín (clasificación por puntos). La **General por puntos** como pestaña propia sigue sin existir.
+3b. **Boletín: lo que el boletín oficial impreso trae y la app aún no** (según los PDF de la 1.ª y 5.ª etapa de la Vuelta Femenina 2025, 9-10 págs.):
+   - generales acumuladas de **montaña**, **metas volantes**, **puntos**, **Sub23** y **por equipos** (la app ya calcula casi todas; falta incluirlas en el boletín);
+   - **Orden de caravana** de la etapa siguiente (ya existe la rifa en Equipos);
+   - **Boletín del Jurado de Comisarios** (multas/sanciones en texto; hoy se puede usar el campo Observaciones);
+   - **hoja de la etapa siguiente** (salida, firmas, km 0, metas, premios, abastecimiento, límite de clasificación %), **altimetría** (imagen) y **portadores de suéteres/galería de campeonas**;
+   - **General ordenada por dorsal**;
+   - **portada** con título y fecha (el PDF la trae aparte);
+   - la sanción de la 5.ª etapa incluyó **pérdida del 20 % de los puntos**; la app solo sanciona en tiempo.
+3c. **Límite de clasificación (time limit, ej. 30 %)** no está implementado: el boletín de la etapa 2 lo menciona.
+3d. **Metas/montaña por categoría vs lista única:** la app las registra por categoría de corredor; el Excel femenino las reparte en una sola lista para Elite y Sub23 juntas. Si se quiere lista única, definir un grupo "Todas" o permitir ganadores sin categoría.
+3e. El boletín muestra "mt." para todo tiempo igual al de un corredor anterior (como el Excel); en un pelotón de 50 se ven 50 "mt.". Es el comportamiento oficial.
 4. **Ganador de etapa (suéter azul):** está implícito en la tabla de tiempos del día; no hay vista propia.
 5. **Almacenamiento en la nube (Opción C, decidido para más adelante):** híbrido = offline con `localStorage` + botón de sincronizar con **Cloudflare Workers KV** (ya tiene plan pago $5/mes), para usar varios dispositivos en el evento real. Hacerlo solo cuando la app esté validada con datos reales.
 6. **Excel original** ("ARCHIVO-VUELTA V2") no se pudo leer (llegó corrupto al pegarlo como texto). Se reconstruyó su estructura desde capturas: tabla de etapas (ETAPA, SALIDA, FECHA, RECORRIDO, KM, M_V, METAS_VOLANTES, P_M, PREMIOS_MONTAÑA, CAT_PM) y tablas de puntos. Las columnas `KEY_MONT`/`KEY_MV` se omitieron a propósito (eran llaves internas de Excel). Si Nancy lo reenvía como archivo adjunto real, comparar.
