@@ -66,6 +66,8 @@ function migrar() {
   if (!estado.puntuacion.montana) estado.puntuacion.montana = {};
   if (!estado.seleccion) estado.seleccion = {};
   if (!estado.caravana) estado.caravana = [];
+  if (!estado.boletin) estado.boletin = { etapaId: null, cats: [], notas: "" };
+  if (!estado.boletin.cats) estado.boletin.cats = [];
   (estado.corredores || []).forEach((c) => {
     if (c.uciid === undefined) c.uciid = "";
     if (c.nac === undefined) c.nac = "";
@@ -704,21 +706,22 @@ function badgeEstado(est) {
 }
 
 /* ---------- Clasificación general ---------- */
-function calcularGeneral() {
+function calcularGeneral(etapasOpc) {
+  const ets = etapasOpc || estado.etapas; // permite calcular la general "hasta la etapa N"
   const tipo = estado.evento.tipo;
   const esquema = esquemaPuntosArray();
 
   // Puestos de cada etapa (para el desempate) y última etapa corrida
   const posEtapa = {};
-  if (tipo === "tiempo") estado.etapas.forEach((e) => { posEtapa[e.id] = calcularPosicionesEtapa(e); });
-  const ultimaEtapa = estado.etapas[estado.etapas.length - 1];
+  if (tipo === "tiempo") ets.forEach((e) => { posEtapa[e.id] = calcularPosicionesEtapa(e); });
+  const ultimaEtapa = ets[ets.length - 1];
 
   const filas = estado.corredores.map((c) => {
     let totalSeg = 0, totalPuntos = 0, etapasValidas = 0, sancionSeg = 0;
     let fraccionesCRI = 0, sumaPuestos = 0, ultimoPuesto = 9999;
     let estadoFinal = "ok";
 
-    estado.etapas.forEach((e) => {
+    ets.forEach((e) => {
       const r = e.resultados[c.id];
       if (!r) { estadoFinal = marcarNoFinaliza(estadoFinal, "DNS"); return; }
       if (r.estado !== "ok") { estadoFinal = marcarNoFinaliza(estadoFinal, r.estado); return; }
@@ -755,7 +758,7 @@ function calcularGeneral() {
       totalPuntos,
       etapasValidas,
       estadoFinal,
-      finalizoTodas: estadoFinal === "ok" && etapasValidas === estado.etapas.length && estado.etapas.length > 0
+      finalizoTodas: estadoFinal === "ok" && etapasValidas === ets.length && ets.length > 0
     };
   });
 
@@ -808,13 +811,13 @@ function marcarNoFinaliza(actual, nuevo) {
 
 // Mapa corredorId -> posición en la general individual por tiempos.
 // Se usa como último criterio de desempate en metas volantes y montaña.
-function posicionesGeneralTiempos() {
+function posicionesGeneralTiempos(etapasOpc) {
   const mapa = {};
   // Fuerza el cálculo por tiempo aunque el evento esté en modo puntos
   const tipoPrev = estado.evento.tipo;
   estado.evento.tipo = "tiempo";
   try {
-    calcularGeneral().forEach((f) => { if (f.posicion) mapa[f.corredor.id] = f.posicion; });
+    calcularGeneral(etapasOpc).forEach((f) => { if (f.posicion) mapa[f.corredor.id] = f.posicion; });
   } finally {
     estado.evento.tipo = tipoPrev;
   }
@@ -1790,12 +1793,13 @@ function calcularEquiposEtapa(etapa) {
 }
 
 // Clasificación general por equipos: suma de los 3 mejores tiempos de todas las etapas.
-function calcularEquiposGeneral() {
+function calcularEquiposGeneral(etapasOpc) {
+  const ets = etapasOpc || estado.etapas;
   const acum = {}; // equipo -> { seg, etapasCompletas, primeros:{pos:cant} }
   const posEtapaPorEquipo = {}; // equipo -> [puestos en cada etapa]
 
   // recolectar puestos de la clasificación por equipos de cada etapa (para desempate)
-  estado.etapas.forEach((e) => {
+  ets.forEach((e) => {
     const clasif = calcularEquiposEtapa(e);
     clasif.forEach((f) => {
       if (!posEtapaPorEquipo[f.equipo]) posEtapaPorEquipo[f.equipo] = {};
@@ -1803,13 +1807,13 @@ function calcularEquiposGeneral() {
     });
   });
 
-  const posIndiv = posicionesGeneralTiempos(); // corredorId -> pos general individual
+  const posIndiv = posicionesGeneralTiempos(etapasOpc); // corredorId -> pos general individual
 
   // suma de tiempos por equipo (3 mejores por etapa, sumados en todas las etapas)
   const equipos = equiposLista();
   const filas = equipos.map((eq) => {
     let seg = 0, etapasValidas = 0, completoTodas = true;
-    estado.etapas.forEach((e) => {
+    ets.forEach((e) => {
       const clasif = calcularEquiposEtapa(e).find((f) => f.equipo === eq);
       if (clasif) { seg += clasif.seg; etapasValidas++; }
       else completoTodas = false;
@@ -1972,6 +1976,7 @@ function escapeHtml(str) {
 function mostrarSoloTab(tab) {
   $$(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   $$(".tab-panel").forEach((p) => p.classList.toggle("hidden", p.id !== "tab-" + tab));
+  if (tab === "boletin") renderBoletin();
 }
 
 function cargarConfigEnUI() {
@@ -1994,6 +1999,7 @@ function renderTodo() {
   renderEquipos();
   renderCaravana();
   actualizarDatalistCategorias();
+  renderBoletin();
 }
 
 // Sub-pestañas dentro de "Registro del día" (Tiempos / Metas / Montaña)
@@ -2097,6 +2103,252 @@ function init() {
   $("#btn-importar").addEventListener("click", () => $("#file-importar").click());
   $("#file-importar").addEventListener("change", (e) => { if (e.target.files[0]) importar(e.target.files[0]); e.target.value = ""; });
   $("#btn-borrar-todo").addEventListener("click", borrarTodo);
+
+  initBoletin();
+}
+
+
+/* ================================================================
+   BOLETÍN DIARIO (clasificación oficial de cada etapa, para imprimir/PDF)
+   ================================================================ */
+const ORDINALES_ETAPA = ["", "PRIMERA", "SEGUNDA", "TERCERA", "CUARTA", "QUINTA", "SEXTA", "SÉPTIMA", "OCTAVA", "NOVENA", "DÉCIMA"];
+
+function fmtFechaBol(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : (iso || "");
+}
+// Tiempo para mostrar: segundos enteros (contrarreloj individual: con décimas)
+function tiempoBol(seg, conDecimas) {
+  if (seg == null || isNaN(seg)) return "";
+  if (conDecimas) return segundosATiempoCrono(seg);
+  const t = segEnteros(seg), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60;
+  return `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`;
+}
+function difBol(seg) {
+  const t = Math.max(0, segEnteros(seg)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60;
+  return h > 0 ? `+${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `+${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`;
+}
+
+// Puntos de un corredor en UNA etapa: Top 10 de llegada + metas volantes
+function puntosEtapaBoletin(etapa) {
+  const pts = {};
+  const pos = calcularPosicionesEtapa(etapa);
+  Object.keys(pos).forEach((cid) => { const v = estado.puntuacion.top10[pos[cid]]; if (v) pts[cid] = (pts[cid] || 0) + v; });
+  (etapa.metas || []).forEach((m) => {
+    const aplica = catsDeItem(m), porCat = m.ganadoresPorCat || {};
+    Object.keys(porCat).forEach((cat) => {
+      if (!aplica.includes(cat)) return;
+      Object.keys(porCat[cat]).forEach((p) => {
+        const cid = porCat[cat][p], v = estado.puntuacion.metasVolantes[p];
+        if (cid && v) pts[cid] = (pts[cid] || 0) + v;
+      });
+    });
+  });
+  return pts;
+}
+
+function tablaHTML(cols, filas) {
+  if (!filas.length) return `<p class="muted">Sin datos.</p>`;
+  return `<table class="bol-tabla"><thead><tr>${cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${
+    filas.map((f) => `<tr>${f.map((v) => `<td>${v == null ? "" : v}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+
+function listaGanadoresBol(item, tabla, cats) {
+  const porCat = item.ganadoresPorCat || {};
+  const aplica = catsDeItem(item);
+  const bloques = aplica.filter((cat) => porCat[cat] && Object.keys(porCat[cat]).some((p) => porCat[cat][p])).map((cat) => {
+    const filas = Object.keys(porCat[cat]).map(Number).sort((a, b) => a - b).filter((p) => porCat[cat][p]).map((p) => {
+      const c = corredorPorId(porCat[cat][p]);
+      return c ? [p, escapeHtml(c.dorsal), escapeHtml(c.nombre), escapeHtml(c.equipo), (tabla[p] || 0) + " pts"] : null;
+    }).filter(Boolean);
+    return (aplica.length > 1 ? `<p class="bol-subcat">${escapeHtml(cat)}</p>` : "") + tablaHTML(["Pos.", "Dorsal", "Nombre", "Equipo", "Puntos"], filas);
+  });
+  return bloques.length ? bloques.join("") : `<p class="muted">Sin resultados registrados.</p>`;
+}
+
+function construirBoletinHTML(etapaId) {
+  const idx = estado.etapas.findIndex((e) => e.id === etapaId);
+  if (idx < 0) return `<p class="muted">Primero creá una etapa en “Datos de competencia”.</p>`;
+  const e = estado.etapas[idx], hasta = estado.etapas.slice(0, idx + 1);
+  const ev = estado.evento, cri = e.tipo === "cri";
+  const cats = estado.boletin.cats || [];
+  const logo = (src, lado) => `<div class="bol-logo bol-logo-${lado}">${src ? `<img src="${src}" alt="Logo" />` : `<span class="no-print">Logo</span>`}</div>`;
+
+  // ----- Clasificación de la etapa
+  const pos = calcularPosicionesEtapa(e);
+  const corrOrden = estado.corredores.filter((c) => pos[c.id]).sort((a, b) => pos[a.id] - pos[b.id]);
+  const clave = (c) => { const s = tiempoASegundos(e.resultados[c.id].tiempo); return cri ? s : segEnteros(s); };
+  const filasEtapa = (lista) => {
+    const vistos = new Set(); let primero = null;
+    return lista.map((c, i) => {
+      const k = clave(c), igual = vistos.has(k); vistos.add(k);
+      if (primero == null) primero = k;
+      return [i + 1, escapeHtml(c.dorsal), escapeHtml(c.uciid), escapeHtml(c.nombre), escapeHtml(c.categoria), escapeHtml(c.nac), escapeHtml(c.equipo),
+        igual ? "mt." : tiempoBol(tiempoASegundos(e.resultados[c.id].tiempo), cri), (i === 0 || igual) ? "" : difBol(k - primero)];
+    });
+  };
+  const colsEtapa = ["Pos.", "Dorsal", "Código UCI", "Nombre", "Categ.", "Nac.", "Equipo", "Tiempo", "Dif."];
+
+  // ----- Datos de la etapa
+  const km = parseFloat(String(e.km || "").replace(",", "."));
+  const ganadorSeg = corrOrden.length ? tiempoASegundos(e.resultados[corrOrden[0].id].tiempo) : null;
+  const vel = (km > 0 && ganadorSeg > 0) ? (km / (ganadorSeg / 3600)).toFixed(2) : "";
+  const est = (x) => estado.corredores.filter((c) => (e.resultados[c.id] || {}).estado === x).map((c) => c.dorsal);
+  const dns = est("DNS"), dnf = est("DNF"), dsq = est("DSQ");
+  const salieron = estado.corredores.length - dns.length;
+  const ordinal = ORDINALES_ETAPA[e.numero] ? `${ORDINALES_ETAPA[e.numero]} ETAPA` : `ETAPA ${e.numero}`;
+
+  let html = `
+    <div class="bol-encabezado">
+      ${logo(ev.logoIzq, "izq")}
+      <div class="bol-titulo">
+        ${ev.nombre ? `<div class="bol-evento">${escapeHtml(ev.nombre)}</div>` : ""}
+        ${ev.organiza ? `<div class="bol-org">${escapeHtml(ev.organiza)}</div>` : ""}
+        <h2>CLASIFICACIÓN ${ordinal}${e.recorrido ? " " + escapeHtml(e.recorrido) : ""}</h2>
+      </div>
+      ${logo(ev.logoDer, "der")}
+    </div>
+    <div class="bol-datos">
+      ${e.fecha ? `<div>Fecha / Date: ${fmtFechaBol(e.fecha)}</div>` : ""}
+      ${ev.clase ? `<div>Clase de la prueba: ${escapeHtml(ev.clase)}</div>` : ""}
+      ${e.km ? `<div>Distancia / Distance: ${escapeHtml(e.km)} Km</div>` : ""}
+      ${vel ? `<div>Velocidad promedio / Average speed: ${vel} km/h</div>` : ""}
+    </div>
+    <h3 class="bol-seccion">Clasificación de la etapa</h3>
+    ${tablaHTML(colsEtapa, filasEtapa(corrOrden))}
+    <div class="bol-resumen">
+      <div>Corredores clasificados: ${corrOrden.length}</div>
+      <div>Corredores que tomaron la partida: ${salieron}</div>
+      ${dns.length ? `<div>DNS: dorsal(es) ${dns.map(escapeHtml).join(", ")}</div>` : ""}
+      ${dnf.length ? `<div>DNF: dorsal(es) ${dnf.map(escapeHtml).join(", ")}</div>` : ""}
+      ${dsq.length ? `<div>DSQ: dorsal(es) ${dsq.map(escapeHtml).join(", ")}</div>` : ""}
+    </div>`;
+
+  // ----- General individual (si hay más de una etapa)
+  const gen = calcularGeneral(hasta).filter((f) => f.posicion);
+  const filasGen = (lista) => {
+    const vistos = new Set(); let lider = null;
+    return lista.map((f, i) => {
+      const k = f.totalSeg, igual = vistos.has(k); vistos.add(k);
+      if (lider == null) lider = k;
+      const c = f.corredor;
+      return [i + 1, escapeHtml(c.dorsal), escapeHtml(c.uciid), escapeHtml(c.nombre), escapeHtml(c.categoria), escapeHtml(c.nac), escapeHtml(c.equipo),
+        igual ? "mt." : tiempoBol(k, false), (i === 0 || igual) ? "" : difBol(k - lider)];
+    });
+  };
+  if (hasta.length > 1) {
+    html += `<h3 class="bol-seccion">Clasificación general individual</h3>${tablaHTML(colsEtapa, filasGen(gen))}`;
+  }
+
+  // ----- Por categoría (las que se marcaron)
+  cats.forEach((cat) => {
+    const deCat = corrOrden.filter((c) => c.categoria === cat);
+    html += `<h3 class="bol-seccion">Clasificación de la etapa · ${escapeHtml(cat)}</h3>${tablaHTML(colsEtapa, filasEtapa(deCat))}`;
+    if (hasta.length > 1) {
+      html += `<h3 class="bol-seccion">Clasificación general · ${escapeHtml(cat)}</h3>${tablaHTML(colsEtapa, filasGen(gen.filter((f) => f.corredor.categoria === cat)))}`;
+    }
+  });
+
+  // ----- Equipos
+  const eqE = calcularEquiposEtapa(e);
+  const filasEq = (lista) => lista.map((f, i) => [i + 1, escapeHtml(f.equipo), tiempoBol(f.seg, false),
+    i === 0 || segEnteros(f.seg) === segEnteros(lista[i - 1].seg) ? (i === 0 ? "" : "mt.") : difBol(f.seg - lista[0].seg)]);
+  html += `<h3 class="bol-seccion">Clasificación por equipos de la etapa</h3>${tablaHTML(["Pos.", "Equipo", "Tiempo", "Dif."], filasEq(eqE))}`;
+  if (hasta.length > 1) {
+    html += `<h3 class="bol-seccion">Clasificación general por equipos</h3>${tablaHTML(["Pos.", "Equipo", "Tiempo", "Dif."], filasEq(calcularEquiposGeneral(hasta)))}`;
+  }
+
+  // ----- Pasos de montaña y metas volantes (varían por etapa)
+  if ((e.montana || []).length) {
+    html += `<h3 class="bol-seccion">Pasos de montaña</h3>`;
+    e.montana.forEach((pm) => {
+      html += `<p class="bol-paso">Paso de montaña ${escapeHtml(pm.categoria)}°: ${escapeHtml(pm.nombre)}</p>` +
+        listaGanadoresBol(pm, estado.puntuacion.montana[pm.categoria] || {});
+    });
+  }
+  if ((e.metas || []).length) {
+    html += `<h3 class="bol-seccion">Pasos de las metas volantes</h3>`;
+    e.metas.forEach((m) => {
+      html += `<p class="bol-paso">Meta volante: ${escapeHtml(m.nombre)}</p>` + listaGanadoresBol(m, estado.puntuacion.metasVolantes);
+    });
+  }
+
+  // ----- Puntos (Top 10 de la etapa + metas volantes)
+  const ptsEt = puntosEtapaBoletin(e), ptsGen = {};
+  hasta.forEach((x) => { const p = puntosEtapaBoletin(x); Object.keys(p).forEach((cid) => { ptsGen[cid] = (ptsGen[cid] || 0) + p[cid]; }); });
+  const posGen = posicionesGeneralTiempos(hasta);
+  const conPts = Object.keys(ptsGen).map(corredorPorId).filter(Boolean).sort((a, b) =>
+    (ptsGen[b.id] - ptsGen[a.id]) || ((ptsEt[b.id] || 0) - (ptsEt[a.id] || 0)) || ((posGen[a.id] || 9999) - (posGen[b.id] || 9999)));
+  if (conPts.length) {
+    html += `<h3 class="bol-seccion">Clasificación por puntos de la etapa y general</h3>` +
+      tablaHTML(["Pos.", "Dorsal", "Nombre", "Categ.", "Equipo", "Pts. etapa", "Pts. general"],
+        conPts.map((c, i) => [i + 1, escapeHtml(c.dorsal), escapeHtml(c.nombre), escapeHtml(c.categoria), escapeHtml(c.equipo), ptsEt[c.id] || 0, ptsGen[c.id]]));
+  }
+
+  if (estado.boletin.notas && estado.boletin.notas.trim()) {
+    html += `<h3 class="bol-seccion">Observaciones</h3><p class="bol-notas">${escapeHtml(estado.boletin.notas).replace(/\n/g, "<br>")}</p>`;
+  }
+  if (ev.comisario) html += `<p class="bol-firma">Comisario: ${escapeHtml(ev.comisario)}</p>`;
+  return html;
+}
+
+function renderBoletin() {
+  const doc = $("#boletin-doc");
+  if (!doc) return;
+  const b = estado.boletin;
+  const sel = $("#bol-etapa");
+  sel.innerHTML = estado.etapas.map((e) => `<option value="${e.id}">${escapeHtml(e.nombre)}${e.fecha ? " · " + e.fecha : ""}</option>`).join("");
+  if (!estado.etapas.find((e) => e.id === b.etapaId)) b.etapaId = estado.etapas.length ? estado.etapas[0].id : null;
+  if (b.etapaId) sel.value = b.etapaId;
+  if (document.activeElement !== $("#bol-clase")) $("#bol-clase").value = estado.evento.clase || "";
+  if (document.activeElement !== $("#bol-notas")) $("#bol-notas").value = b.notas || "";
+  const cats = categoriasCorredores();
+  $("#bol-cats").innerHTML = cats.length
+    ? cats.map((c) => `<label class="chk"><input type="checkbox" data-bol-cat="${escapeHtml(c)}" ${b.cats.includes(c) ? "checked" : ""}/> ${escapeHtml(c)}</label>`).join(" ")
+    : `<span class="muted">Sin categorías.</span>`;
+  $$("#bol-cats [data-bol-cat]").forEach((el) => el.addEventListener("change", () => {
+    b.cats = $$("#bol-cats [data-bol-cat]").filter((x) => x.checked).map((x) => x.dataset.bolCat);
+    guardar(); renderBoletin();
+  }));
+  $("#bol-logo-izq-estado").textContent = estado.evento.logoIzq ? "✓ cargado" : "sin logo";
+  $("#bol-logo-der-estado").textContent = estado.evento.logoDer ? "✓ cargado" : "sin logo";
+  doc.innerHTML = construirBoletinHTML(b.etapaId);
+}
+
+// Reduce el logo (máx. 160 px de alto) para no llenar el almacenamiento del navegador
+function cargarLogo(file, campo) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 160 / img.height), c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      estado.evento[campo] = c.toDataURL("image/png");
+      guardar(); renderBoletin();
+    };
+    img.onerror = () => alert("No se pudo leer la imagen.");
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function imprimirBoletin() {
+  mostrarSoloTab("boletin");
+  $("#print-header").innerHTML = ""; // el boletín trae su propio encabezado
+  window.print();
+}
+
+function initBoletin() {
+  $("#bol-etapa").addEventListener("change", (e) => { estado.boletin.etapaId = e.target.value; guardar(); renderBoletin(); });
+  $("#bol-clase").addEventListener("input", (e) => { estado.evento.clase = e.target.value; guardar(); renderBoletin(); });
+  $("#bol-notas").addEventListener("input", (e) => { estado.boletin.notas = e.target.value; guardar(); renderBoletin(); });
+  $("#bol-logo-izq").addEventListener("change", (e) => { cargarLogo(e.target.files[0], "logoIzq"); e.target.value = ""; });
+  $("#bol-logo-der").addEventListener("change", (e) => { cargarLogo(e.target.files[0], "logoDer"); e.target.value = ""; });
+  $("#bol-logo-izq-quitar").addEventListener("click", () => { delete estado.evento.logoIzq; guardar(); renderBoletin(); });
+  $("#bol-logo-der-quitar").addEventListener("click", () => { delete estado.evento.logoDer; guardar(); renderBoletin(); });
+  $("#btn-imprimir-boletin").addEventListener("click", imprimirBoletin);
 }
 
 document.addEventListener("DOMContentLoaded", init);

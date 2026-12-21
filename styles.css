@@ -281,3 +281,33 @@ hr { border: none; border-top: 1px solid var(--gris-borde); margin: 16px 0; }
 
 /* Registro del día: columnas cortas (llegada, sanción) */
 .input-corto { width: 70px; }
+
+/* Boletín diario */
+.boletin { font-size: 0.85rem; }
+.bol-encabezado { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.bol-titulo { flex: 1; text-align: center; }
+.bol-titulo h2 { margin: 4px 0 0; font-size: 1.1rem; }
+.bol-evento { font-weight: 700; font-size: 1.05rem; }
+.bol-org { color: #555; font-size: 0.85rem; }
+.bol-logo { width: 120px; min-height: 70px; display: flex; align-items: center; justify-content: center; flex: none; }
+.bol-logo img { max-width: 120px; max-height: 80px; object-fit: contain; }
+.bol-logo span { color: #999; font-size: 0.8rem; border: 1px dashed #bbb; padding: 22px 30px; border-radius: 6px; }
+.bol-datos { display: flex; flex-wrap: wrap; gap: 4px 22px; justify-content: center; margin: 6px 0 10px; font-size: 0.85rem; }
+.bol-seccion { margin: 16px 0 6px; padding: 4px 8px; background: #eee; font-size: 0.92rem; text-transform: uppercase; }
+.bol-subcat { margin: 6px 0 2px; font-weight: 600; }
+.bol-paso { margin: 8px 0 2px; font-weight: 600; }
+.bol-tabla { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.bol-tabla th, .bol-tabla td { padding: 2px 6px; border-bottom: 1px solid #ccc; text-align: left; }
+.bol-tabla th { background: #fafafa; }
+.bol-resumen { margin-top: 6px; font-size: 0.82rem; }
+.bol-firma { margin-top: 24px; }
+@media print {
+  .boletin { font-size: 10px; }
+  .bol-tabla { font-size: 9.5px; }
+  .bol-seccion { break-after: avoid; background: #eee !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .bol-tabla tr { break-inside: avoid; }
+  .bol-logo span { display: none; }
+}
+#bol-cats { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+#bol-cats label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; width: auto; margin: 0; }
+#bol-cats input[type="checkbox"] { width: auto; }

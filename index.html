@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Control de Etapas · Ciclismo</title>
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <header class="app-header no-print">
@@ -53,6 +53,7 @@
     <button class="tab-btn" data-tab="metas">🟢 Metas Volantes</button>
     <button class="tab-btn" data-tab="montana">🔴 Montaña</button>
     <button class="tab-btn" data-tab="equipos">👥 Equipos</button>
+    <button class="tab-btn" data-tab="boletin">📰 Boletín</button>
     <button class="tab-btn" data-tab="puntuacion">Puntuación</button>
     <button class="tab-btn" data-tab="respaldo">Respaldo</button>
   </nav>
@@ -350,6 +351,27 @@
   </section>
 
   <!-- TAB: Puntuación -->
+  <section class="tab-panel hidden" id="tab-boletin">
+    <div class="card no-print">
+      <h2>Boletín diario</h2>
+      <p class="muted">Elegí la etapa y se arma el boletín con lo que ya registraste. Los logos y la clase de la prueba cambian según la vuelta.</p>
+      <div class="grid">
+        <label>Etapa <select id="bol-etapa"></select></label>
+        <label>Clase de la prueba <input type="text" id="bol-clase" placeholder="Ej: UCI 2.2" /></label>
+        <label>Logo izquierdo <input type="file" id="bol-logo-izq" accept="image/*" />
+          <span class="muted" id="bol-logo-izq-estado"></span> <span class="link-action" id="bol-logo-izq-quitar">quitar</span></label>
+        <label>Logo derecho <input type="file" id="bol-logo-der" accept="image/*" />
+          <span class="muted" id="bol-logo-der-estado"></span> <span class="link-action" id="bol-logo-der-quitar">quitar</span></label>
+      </div>
+      <p style="margin:10px 0 4px"><strong>Clasificaciones por categoría</strong> <span class="muted">(opcional: marcá las que querés en el boletín)</span></p>
+      <div id="bol-cats"></div>
+      <label style="margin-top:10px">Observaciones (opcional)
+        <textarea id="bol-notas" rows="2" placeholder="Ej: Sanciones, accidentes, comunicados del colegio de comisarios…"></textarea></label>
+      <div class="btn-row" style="margin-top:10px"><button class="btn" id="btn-imprimir-boletin">🖨 Imprimir / PDF boletín</button></div>
+    </div>
+    <div class="card boletin" id="boletin-doc"></div>
+  </section>
+
   <section class="tab-panel hidden" id="tab-puntuacion">
     <div class="card no-print">
       <h2>Tablas de puntos</h2>
@@ -406,6 +428,6 @@
     <span id="save-status">Guardado automático activo</span>
   </footer>
 
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
