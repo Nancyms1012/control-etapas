@@ -28,7 +28,7 @@ const TIPOS_ETAPA = {
 };
 
 let estado = {
-  evento: { nombre: "", organiza: "", comisario: "", tipo: "tiempo", esquemaPuntos: "" },
+  evento: { nombre: "", organiza: "", comisario: "", tipo: "tiempo", esquemaPuntos: "", pctPerdida: "", limitePct: "30" },
   puntuacion: JSON.parse(JSON.stringify(PUNTUACION_DEFECTO)),
   corredores: [], // { id, dorsal, nombre, categoria, equipo }
   // etapa: { id, numero, nombre, fecha, salida, recorrido, km,
@@ -65,6 +65,8 @@ function migrar() {
   ["metasVolantes", "top10"].forEach((k) => { if (!estado.puntuacion[k]) estado.puntuacion[k] = {}; });
   if (!estado.puntuacion.montana) estado.puntuacion.montana = {};
   if (!estado.seleccion) estado.seleccion = {};
+  if (estado.evento.pctPerdida === undefined) estado.evento.pctPerdida = "";
+  if (estado.evento.limitePct === undefined) estado.evento.limitePct = "30";
   if (!estado.caravana) estado.caravana = [];
   if (!estado.boletin) estado.boletin = { etapaId: null, cats: [], notas: "" };
   if (!estado.boletin.cats) estado.boletin.cats = [];
@@ -95,7 +97,9 @@ function migrar() {
 
 // Categorías a las que aplica una meta/premio.
 // Si item.cats es null o vacío => aplica a TODAS las categorías de corredores existentes.
+const CAT_UNICA = "Todas juntas";
 function catsDeItem(item) {
+  if (item.unica) return [CAT_UNICA]; // una sola lista para todos los corredores
   const todas = categoriasCorredores();
   if (!item.cats || !item.cats.length) return todas;
   // solo devuelve las que aún existan entre los corredores (por si se renombró/borró alguna)
@@ -386,7 +390,8 @@ function casillasCategorias(tipo, etapaId, item, catsCorredor) {
       <input type="checkbox" data-${tipo}-cat-aplica="${etapaId}:${item.id}:${encodeURIComponent(cat)}" ${marcada} /> ${escapeHtml(cat)}
     </label>`;
   }).join("");
-  return `<div class="cats-check"><span class="cats-check-label">Aplica a:</span> ${casillas}</div>`;
+  const unica = `<label class="cat-check-item"><input type="checkbox" data-unica="${tipo}:${etapaId}:${item.id}" ${item.unica ? "checked" : ""} /> <b>Lista única</b> (varias categorías compiten juntas)</label>`;
+  return `<div class="cats-check">${unica}${item.unica ? "" : `<br><span class="cats-check-label">Aplica a:</span> ${casillas}`}</div>`;
 }
 
 // Marca/desmarca una categoría en item.cats. Si estaba en "todas" (null), lo materializa.
@@ -546,6 +551,15 @@ function renderCompetencia() {
       guardar(); renderMetasVolantes(); renderGeneralMV();
     }));
 
+  cont.querySelectorAll("[data-unica]").forEach((el) =>
+    el.addEventListener("change", () => {
+      const [tipo, eid, iid] = el.dataset.unica.split(":");
+      const e = etapaPorId(eid); if (!e) return;
+      const it = (tipo === "mv" ? e.metas : e.montana).find((x) => x.id === iid); if (!it) return;
+      it.unica = el.checked;
+      guardar(); renderCompetencia(); renderMetasVolantes(); renderPremiosMontana(); renderGeneralMV(); renderGeneralPM();
+    }));
+
   // Premios
   cont.querySelectorAll("[data-cpm]").forEach((el) =>
     el.addEventListener("change", () => {
@@ -694,7 +708,8 @@ function renderEtapa() {
       <td>${escapeHtml(c.equipo)}</td>
       <td>${inputResultado}</td>
       ${tipo === "tiempo" ? `<td><input type="number" min="1" step="1" class="input-corto" title="Orden de llegada (jueces)" value="${escapeHtml(r.llegada || "")}" data-llegada="${c.id}" /></td>
-      <td><input type="text" class="input-corto" placeholder="m:ss" title="Sanción en tiempo (se suma en la general)" value="${escapeHtml(r.sancion || "")}" data-sancion="${c.id}" /></td>` : ""}
+      <td><input type="text" class="input-corto" placeholder="m:ss" title="Sanción en tiempo (se suma en la general)" value="${escapeHtml(r.sancion || "")}" data-sancion="${c.id}" /></td>
+      <td><input type="number" min="0" max="100" step="any" class="input-corto" placeholder="${escapeHtml(estado.evento.pctPerdida || "%")}" title="% de puntos que pierde por sanción (vacío = ninguno)" value="${escapeHtml(r.sancPts || "")}" data-sancpts="${c.id}" /></td>` : ""}
       <td>
         <select data-estado="${c.id}">
           <option value="ok" ${r.estado === "ok" ? "selected" : ""}>OK</option>
@@ -722,7 +737,12 @@ function renderEtapa() {
       if (v && tiempoASegundos(v) == null) { alert("Sanción inválida. Usá m:ss (ej: 0:30 o 1:00)."); el.value = resultadoDe(e, el.dataset.sancion).sancion || ""; return; }
       resultadoDe(e, el.dataset.sancion).sancion = v; guardar(); renderEtapa();
     }));
-  const thLl = $("#th-llegada"), thSa = $("#th-sancion");
+  tbody.querySelectorAll("[data-sancpts]").forEach((el) =>
+    el.addEventListener("change", () => {
+      resultadoDe(e, el.dataset.sancpts).sancPts = el.value.trim(); guardar(); renderEtapa();
+    }));
+  const thLl = $("#th-llegada"), thSa = $("#th-sancion"), thSp = $("#th-sancpts");
+  if (thSp) thSp.classList.toggle("hidden", tipo !== "tiempo");
   if (thLl) thLl.classList.toggle("hidden", tipo !== "tiempo");
   if (thSa) thSa.classList.toggle("hidden", tipo !== "tiempo");
 }
@@ -1423,7 +1443,7 @@ function infoDorsalHTML(corredorId, dorsal, categoriaEsperada) {
   const c = corredorId ? corredorPorId(corredorId) : corredorPorDorsal(d);
   if (!c) return `<span class="corredor-info error">⚠️ dorsal no encontrado</span>`;
   const cat = (c.categoria || "").trim();
-  if (categoriaEsperada && cat !== categoriaEsperada) {
+  if (categoriaEsperada && categoriaEsperada !== CAT_UNICA && cat !== categoriaEsperada) {
     return `<span class="corredor-info error">⚠️ ${escapeHtml(c.nombre)} es de ${escapeHtml(cat || "sin categoría")}, no de ${escapeHtml(categoriaEsperada)}</span>`;
   }
   return `<span class="corredor-info ok">${escapeHtml(c.nombre)}${c.equipo ? " · " + escapeHtml(c.equipo) : ""}</span>`;
@@ -1452,7 +1472,7 @@ function actualizarInfoDorsal(tipoData, clave, dorsal, catEsperada) {
 function resolverDorsalEnCategoria(dorsal, catEsperada) {
   const c = corredorPorDorsal(dorsal);
   if (!c) return null;
-  if (catEsperada && (c.categoria || "").trim() !== catEsperada) return null;
+  if (catEsperada && catEsperada !== CAT_UNICA && (c.categoria || "").trim() !== catEsperada) return null;
   return c;
 }
 
@@ -2014,6 +2034,8 @@ function cargarConfigEnUI() {
   $("#ev-nombre").value = ev.nombre || "";
   $("#ev-organiza").value = ev.organiza || "";
   $("#ev-comisario").value = ev.comisario || "";
+  $("#ev-pctperdida").value = ev.pctPerdida || "";
+  $("#ev-limitepct").value = ev.limitePct || "";
   $("#ev-tipo").value = ev.tipo || "tiempo";
   $("#ev-esquema-puntos").value = ev.esquemaPuntos || "";
   $("#puntos-config").classList.toggle("hidden", ev.tipo !== "puntos");
@@ -2048,6 +2070,8 @@ function init() {
   $("#ev-nombre").addEventListener("input", (e) => { estado.evento.nombre = e.target.value; guardar(); });
   $("#ev-organiza").addEventListener("input", (e) => { estado.evento.organiza = e.target.value; guardar(); });
   $("#ev-comisario").addEventListener("input", (e) => { estado.evento.comisario = e.target.value; guardar(); });
+  $("#ev-pctperdida").addEventListener("change", (e) => { estado.evento.pctPerdida = e.target.value.trim(); guardar(); renderEtapa(); });
+  $("#ev-limitepct").addEventListener("change", (e) => { estado.evento.limitePct = e.target.value.trim(); guardar(); });
   $("#ev-tipo").addEventListener("change", (e) => {
     estado.evento.tipo = e.target.value;
     $("#puntos-config").classList.toggle("hidden", e.target.value !== "puntos");
@@ -2173,6 +2197,11 @@ function puntosEtapaBoletin(etapa) {
         if (cid && v) pts[cid] = (pts[cid] || 0) + v;
       });
     });
+  });
+  // Sanción con pérdida de % de puntos (la decide el comisario por corredor)
+  Object.keys(pts).forEach((cid) => {
+    const r = (etapa.resultados || {})[cid], pct = r ? parseFloat(r.sancPts) : NaN;
+    if (!isNaN(pct) && pct > 0) pts[cid] = Math.round(pts[cid] * (100 - Math.min(pct, 100))) / 100;
   });
   return pts;
 }
@@ -2380,8 +2409,15 @@ function construirBoletinHTML(etapaId) {
   // ----- Jurado de comisarios y observaciones
   const juradoTxt = ((estado.boletin.juradoTxt || {})[etapaId] || "").trim();
   const notas = (estado.boletin.notas || "").trim();
-  if (secBol("jurado") && (juradoTxt || notas)) {
+  const sancAuto = Object.keys(e.resultados || {}).map((cid) => {
+    const r = e.resultados[cid], c = corredorPorId(cid); if (!c) return null;
+    const t = tiempoASegundos(r.sancion) || 0, p = parseFloat(r.sancPts) || 0;
+    if (!t && !p) return null;
+    return `Dorsal ${escapeHtml(c.dorsal)} ${escapeHtml(c.nombre)}: ${[t ? "+" + segundosATiempo(t) + " de tiempo" : "", p ? "pierde " + p + " % de los puntos" : ""].filter(Boolean).join(" y ")}`;
+  }).filter(Boolean);
+  if (secBol("jurado") && (juradoTxt || notas || sancAuto.length)) {
     html += `<h3 class="bol-seccion">Boletín del Jurado de Comisarios</h3>`;
+    if (sancAuto.length) html += `<p class="bol-notas">${sancAuto.join("<br>")}</p>`;
     if (juradoTxt) html += `<p class="bol-notas">${escapeHtml(juradoTxt).replace(/\n/g, "<br>")}</p>`;
     if (notas) html += `<p class="bol-notas">${escapeHtml(notas).replace(/\n/g, "<br>")}</p>`;
   }
@@ -2408,7 +2444,7 @@ function construirBoletinHTML(etapaId) {
           ${dato("Kilómetro 0", sig.km0)}
           <tr><th>Metas volantes / Sprints</th><td>${(sig.metas || []).length ? lista(sig.metas) : "No hay"}</td></tr>
           <tr><th>Premios de montaña / Mountain</th><td>${(sig.montana || []).length ? (sig.montana || []).map((x, i) => `${i + 1}. ${escapeHtml(x.nombre)} (${escapeHtml(x.categoria)}ª cat.)`).join("<br>") : "No hay"}</td></tr>
-          ${dato("Lugar de llegada / Place to finish", sig.lugarLlegada)}${dato("Abastecimiento / Feeding", sig.abastecimiento)}${dato("Límite de clasificación / Time limit", sig.limite)}
+          ${dato("Lugar de llegada / Place to finish", sig.lugarLlegada)}${dato("Abastecimiento / Feeding", sig.abastecimiento)}${dato("Límite de clasificación / Time limit", sig.limite || (estado.evento.limitePct ? estado.evento.limitePct + " %" : ""))}
         </table></div>`;
     }
     if (secBol("altimetria") && sig.altimetria) {

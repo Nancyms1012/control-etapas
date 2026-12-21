@@ -139,3 +139,8 @@ estado = {
 - Suéteres: prioridad amarillo > naranja > rosado > verde > blanco > azul. Colores/patrocinadores finales: Nancy los dará después.
 - Almacenamiento: todo (incluidos los datos de cada etapa) vive en localStorage del navegador (`controlEtapas_v1`); respaldo con Exportar JSON. Nube (Workers KV) sigue pendiente.
 - Pendientes con Nancy: límite de clasificación 30 %, pérdida de % de puntos por sanción, lista única de metas/montaña, datos Femenina etapas 3-5.
+
+## v12 – sanciones y listas únicas
+- Evento: `evento.limitePct` (límite de clasificación, 30 por defecto; se usa en la hoja de la etapa siguiente si el campo de la etapa está vacío) y `evento.pctPerdida` (% sugerido, se ve como placeholder).
+- Registro del día: columna "% pts" por corredor (`resultados[cid].sancPts`). Se aplica en `puntosEtapaBoletin` (puntos de etapa x (100-%)). Convive con la sanción en tiempo (`sancion`). El boletín lista automáticamente ambas en la sección del jurado.
+- Metas/premios de montaña: casilla "Lista única" (`item.unica`) = varias categorías compiten juntas; los ganadores se guardan bajo la clave `CAT_UNICA` ("Todas juntas") y aceptan cualquier dorsal.
