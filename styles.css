@@ -55,6 +55,8 @@ code { background: #eef2f7; padding: 1px 5px; border-radius: 4px; font-size: 0.8
   margin-bottom: 12px;
 }
 
+.grid > label > input, .grid > label > select { margin-top: auto; } /* campos alineados a la misma altura aunque la etiqueta ocupe 2 líneas */
+
 label {
   display: flex;
   flex-direction: column;
