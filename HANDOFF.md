@@ -144,3 +144,8 @@ estado = {
 - Evento: `evento.limitePct` (límite de clasificación, 30 por defecto; se usa en la hoja de la etapa siguiente si el campo de la etapa está vacío) y `evento.pctPerdida` (% sugerido, se ve como placeholder).
 - Registro del día: columna "% pts" por corredor (`resultados[cid].sancPts`). Se aplica en `puntosEtapaBoletin` (puntos de etapa x (100-%)). Convive con la sanción en tiempo (`sancion`). El boletín lista automáticamente ambas en la sección del jurado.
 - Metas/premios de montaña: casilla "Lista única" (`item.unica`) = varias categorías compiten juntas; los ganadores se guardan bajo la clave `CAT_UNICA` ("Todas juntas") y aceptan cualquier dorsal.
+
+## v14 – ejemplo real cargado
+- `ejemplos/vuelta-femenina-2025-respaldo.json`: Vuelta Femenina 2025 completa (5 etapas, 82 corredoras) cargada desde los PDF oficiales (`tools`-style parser en pgtest, no incluido). Se importa en Respaldo → Importar JSON. REEMPLAZA los datos del navegador: exportar antes.
+- Validado contra los PDF: general individual de cada etapa y tiempos (80/80 y 75/75 tras etapas 4 y 5, con la sanción de 20 s de la etapa 4 y la de 20 s + 20 % de puntos de la etapa 5), general de puntos, montaña, metas y equipos de la etapa 5 sin diferencias.
+- Orden de caravana: por defecto = mejor corredora de cada equipo en la general individual (coincide con el PDF tras etapa 1; en etapas 2-4 el comisario movió equipos del final), con texto manual por etapa (`boletin.caravanaTxt`).

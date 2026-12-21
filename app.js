@@ -72,6 +72,7 @@ function migrar() {
   if (!estado.boletin.cats) estado.boletin.cats = [];
   if (!estado.boletin.sec) estado.boletin.sec = {};
   if (!estado.boletin.juradoTxt) estado.boletin.juradoTxt = {};
+  if (!estado.boletin.caravanaTxt) estado.boletin.caravanaTxt = {};
   if (Array.isArray(estado.boletin.jurado) && estado.boletin.jurado.length && estado.boletin.etapaId && !estado.boletin.juradoTxt[estado.boletin.etapaId])
     estado.boletin.juradoTxt[estado.boletin.etapaId] = estado.boletin.jurado.map((j) => [j.art, j.sujeto, j.sancion].filter(Boolean).join(" - ")).join("\n");
   delete estado.boletin.jurado;
@@ -2427,10 +2428,15 @@ function construirBoletinHTML(etapaId) {
   if (sig) {
     const ordSig = ORDINALES_ETAPA[sig.numero] ? `${ORDINALES_ETAPA[sig.numero]} ETAPA` : `ETAPA ${sig.numero}`;
     if (secBol("caravana")) {
-      const eqGen = calcularEquiposGeneral(hasta).map((f) => f.equipo);
-      const usaRifa = !eqGen.length && (estado.caravana || []).length;
-      const orden = usaRifa ? estado.caravana.map((o) => o.equipo) : eqGen;
-      if (orden.length) html += `<h3 class="bol-seccion">Orden de caravana para la ${ordSig.toLowerCase()}</h3><p class="muted no-print">${usaRifa ? "Según la rifa de la pestaña Equipos." : "Según la clasificación general por equipos."}</p>` +
+      // Orden: 1) el que escribió el comisario, 2) mejor corredora de cada equipo en la general individual, 3) rifa
+      const manual = ((estado.boletin.caravanaTxt || {})[etapaId] || "").split("\n").map((x) => x.trim()).filter(Boolean);
+      const posGen = posicionesGeneralTiempos(hasta), mejor = {};
+      estado.corredores.forEach((c) => { const p = posGen[c.id]; if (p && c.equipo && (!mejor[c.equipo] || p < mejor[c.equipo])) mejor[c.equipo] = p; });
+      const porGeneral = Object.keys(mejor).sort((x, y) => mejor[x] - mejor[y]);
+      const usaRifa = !manual.length && !porGeneral.length && (estado.caravana || []).length;
+      const orden = manual.length ? manual : usaRifa ? estado.caravana.map((o) => o.equipo) : porGeneral;
+      const nota = manual.length ? "Orden definido por el comisario." : usaRifa ? "Según la rifa de la pestaña Equipos." : "Según la mejor corredora de cada equipo en la general individual (se puede cambiar en Boletín → Orden de caravana).";
+      if (orden.length) html += `<h3 class="bol-seccion">Orden de caravana para la ${ordSig.toLowerCase()}</h3><p class="muted no-print">${nota}</p>` +
         tablaHTML(["Orden", "Equipo"], orden.map((q, i) => [i + 1, escapeHtml(q)]));
     }
     if (secBol("siguiente")) {
@@ -2519,6 +2525,7 @@ function renderBoletin() {
   ["admin", "deportivo", "crono"].forEach((k) => setv("#bol-firma-" + k, b.firmas[k]));
   $("#bol-catjoven").innerHTML = `<option value="">(automática: Sub23)</option>` + cats.map((c) => `<option value="${escapeHtml(c)}" ${b.catJoven === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
   setv("#bol-jurado", (b.juradoTxt || {})[b.etapaId] || "");
+  setv("#bol-caravana", (b.caravanaTxt || {})[b.etapaId] || "");
   $("#bol-logo-izq-estado").textContent = estado.evento.logoIzq ? "✓ cargado" : "sin logo";
   $("#bol-logo-der-estado").textContent = estado.evento.logoDer ? "✓ cargado" : "sin logo";
   doc.innerHTML = construirBoletinHTML(b.etapaId);
@@ -2565,6 +2572,7 @@ function initBoletin() {
   [...SUETERES.map(([k]) => k), "equipos"].forEach((k) => $("#bol-pat-" + k).addEventListener("change", (e) => { estado.boletin.patroc[k] = e.target.value.trim(); guardar(); renderBoletin(); }));
   ["admin", "deportivo", "crono"].forEach((k) => $("#bol-firma-" + k).addEventListener("change", (e) => { estado.boletin.firmas[k] = e.target.value.trim(); guardar(); renderBoletin(); }));
   $("#bol-catjoven").addEventListener("change", (e) => { estado.boletin.catJoven = e.target.value; guardar(); renderBoletin(); });
+  $("#bol-caravana").addEventListener("change", (ev) => { estado.boletin.caravanaTxt[estado.boletin.etapaId] = ev.target.value; guardar(); renderBoletin(); });
   $("#bol-jurado").addEventListener("change", (ev) => { estado.boletin.juradoTxt[estado.boletin.etapaId] = ev.target.value; guardar(); renderBoletin(); });
 }
 

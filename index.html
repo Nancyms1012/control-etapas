@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Control de Etapas · Ciclismo</title>
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=14" />
 </head>
 <body>
   <header class="app-header no-print">
@@ -389,6 +389,8 @@
           <label>Firma: Director deportivo <input type="text" id="bol-firma-deportivo" /></label>
           <label>Firma: Cronometraje y resultados <input type="text" id="bol-firma-crono" /></label>
         </div></details>
+      <details class="bol-det"><summary>Orden de caravana (opcional, si lo definís a mano)</summary>
+        <textarea id="bol-caravana" rows="4" placeholder="Un equipo por línea, en el orden de salida. Vacío = automático (mejor corredora de cada equipo en la general)."></textarea></details>
       <details class="bol-det"><summary>Jurado de comisarios (texto libre, de esta etapa)</summary>
         <textarea id="bol-jurado" rows="4" placeholder="Texto libre: artículo, infractor y sanción de esta etapa (una por línea)"></textarea></details>
       <label style="margin-top:10px">Observaciones (opcional)
@@ -454,6 +456,6 @@
     <span id="save-status">Guardado automático activo</span>
   </footer>
 
-  <script src="app.js?v=13"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>
