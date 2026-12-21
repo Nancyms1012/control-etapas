@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Control de Etapas · Ciclismo</title>
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body>
   <header class="app-header no-print">
@@ -365,6 +365,23 @@
       </div>
       <p style="margin:10px 0 4px"><strong>Clasificaciones por categoría</strong> <span class="muted">(opcional: marcá las que querés en el boletín)</span></p>
       <div id="bol-cats"></div>
+      <details class="bol-det"><summary>Secciones del boletín (todas marcadas por defecto)</summary><div id="bol-secciones" class="bol-chk"></div></details>
+      <details class="bol-det"><summary>Suéteres, patrocinadores y firmas</summary>
+        <div class="grid">
+          <label>Suéter amarillo (general) · patrocinador <input type="text" id="bol-pat-amarillo" /></label>
+          <label>Suéter naranja (puntos) · patrocinador <input type="text" id="bol-pat-naranja" /></label>
+          <label>Suéter rosado (montaña) · patrocinador <input type="text" id="bol-pat-rosado" /></label>
+          <label>Suéter verde (metas volantes) · patrocinador <input type="text" id="bol-pat-verde" /></label>
+          <label>Suéter blanco (mejor joven) · patrocinador <input type="text" id="bol-pat-blanco" /></label>
+          <label>Suéter azul (ganadora de etapa) · patrocinador <input type="text" id="bol-pat-azul" /></label>
+          <label>Dorsales amarillos (equipos) · patrocinador <input type="text" id="bol-pat-equipos" /></label>
+          <label>Categoría del suéter blanco <select id="bol-catjoven"></select></label>
+          <label>Firma: Director administrativo <input type="text" id="bol-firma-admin" /></label>
+          <label>Firma: Director deportivo <input type="text" id="bol-firma-deportivo" /></label>
+          <label>Firma: Cronometraje y resultados <input type="text" id="bol-firma-crono" /></label>
+        </div></details>
+      <details class="bol-det"><summary>Jurado de comisarios (texto libre, de esta etapa)</summary>
+        <textarea id="bol-jurado" rows="4" placeholder="Texto libre: artículo, infractor y sanción de esta etapa (una por línea)"></textarea></details>
       <label style="margin-top:10px">Observaciones (opcional)
         <textarea id="bol-notas" rows="2" placeholder="Ej: Sanciones, accidentes, comunicados del colegio de comisarios…"></textarea></label>
       <div class="btn-row" style="margin-top:10px"><button class="btn" id="btn-imprimir-boletin">🖨 Imprimir / PDF boletín</button></div>
@@ -428,6 +445,6 @@
     <span id="save-status">Guardado automático activo</span>
   </footer>
 
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

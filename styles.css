@@ -311,3 +311,23 @@ hr { border: none; border-top: 1px solid var(--gris-borde); margin: 16px 0; }
 #bol-cats { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 #bol-cats label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; width: auto; margin: 0; }
 #bol-cats input[type="checkbox"] { width: auto; }
+
+/* Boletín: secciones nuevas */
+.bol-det { margin-top: 10px; } .bol-det summary, .hoja-etapa summary { cursor: pointer; font-weight: 600; }
+.bol-chk { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 6px; }
+.bol-chk label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; width: auto; margin: 0; }
+.bol-chk input[type="checkbox"] { width: auto; }
+.bol-jfila { display: flex; gap: 6px; margin: 6px 0; } .bol-jfila input { flex: 1; }
+.bol-portada { text-align: center; padding: 60px 0; break-after: page; }
+.bol-portada h1 { font-size: 1.8rem; margin: 40px 0 8px; } .bol-portada h2 { font-size: 1.2rem; font-weight: 600; }
+.bol-pagina { break-before: page; }
+.bol-hoja { width: 100%; border-collapse: collapse; } .bol-hoja th { width: 34%; text-align: left; vertical-align: top; padding: 4px 8px; background: #fafafa; border-bottom: 1px solid #ccc; }
+.bol-hoja td { padding: 4px 8px; border-bottom: 1px solid #ccc; }
+.bol-altimetria img { max-width: 100%; }
+.bol-sueter { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid #888; vertical-align: middle; }
+.bol-s-amarillo { background: #f6d500; } .bol-s-naranja { background: #f28c28; } .bol-s-rosado { background: #f48fb1; }
+.bol-s-verde { background: #2e9e5b; } .bol-s-blanco { background: #fff; } .bol-s-azul { background: #1e73d8; }
+.bol-firmas { display: flex; justify-content: space-around; gap: 20px; margin-top: 40px; text-align: center; font-size: 0.8rem; }
+.bol-firmas > div { flex: 1; } .bol-linea { border-bottom: 1px solid #333; min-height: 24px; margin-bottom: 4px; }
+.bol-dorsal { column-count: 1; font-size: 0.75rem; }
+@media print { .bol-sueter { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

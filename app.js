@@ -68,6 +68,14 @@ function migrar() {
   if (!estado.caravana) estado.caravana = [];
   if (!estado.boletin) estado.boletin = { etapaId: null, cats: [], notas: "" };
   if (!estado.boletin.cats) estado.boletin.cats = [];
+  if (!estado.boletin.sec) estado.boletin.sec = {};
+  if (!estado.boletin.juradoTxt) estado.boletin.juradoTxt = {};
+  if (Array.isArray(estado.boletin.jurado) && estado.boletin.jurado.length && estado.boletin.etapaId && !estado.boletin.juradoTxt[estado.boletin.etapaId])
+    estado.boletin.juradoTxt[estado.boletin.etapaId] = estado.boletin.jurado.map((j) => [j.art, j.sujeto, j.sancion].filter(Boolean).join(" - ")).join("\n");
+  delete estado.boletin.jurado;
+  if (!estado.boletin.patroc) estado.boletin.patroc = {};
+  if (!estado.boletin.firmas) estado.boletin.firmas = {};
+  if (estado.boletin.catJoven === undefined) estado.boletin.catJoven = "";
   (estado.corredores || []).forEach((c) => {
     if (c.uciid === undefined) c.uciid = "";
     if (c.nac === undefined) c.nac = "";
@@ -453,6 +461,20 @@ function renderCompetencia() {
               </select>
             </label>
           </div>
+          <details class="no-print hoja-etapa">
+            <summary>📄 Hoja de la etapa (para el boletín de la etapa anterior)</summary>
+            <div class="grid">
+              <label>Sitio de salida <input type="text" class="comp-input" value="${escapeHtml(e.sitioSalida || "")}" data-eta="${e.id}:sitioSalida" /></label>
+              <label>Inicio de firmas <input type="time" class="comp-input" value="${escapeHtml(e.firmaIni || "")}" data-eta="${e.id}:firmaIni" /></label>
+              <label>Fin de firmas <input type="time" class="comp-input" value="${escapeHtml(e.firmaFin || "")}" data-eta="${e.id}:firmaFin" /></label>
+              <label>Kilómetro 0 <input type="text" class="comp-input" value="${escapeHtml(e.km0 || "")}" placeholder="Ej: No hay" data-eta="${e.id}:km0" /></label>
+              <label>Lugar de llegada <input type="text" class="comp-input" value="${escapeHtml(e.lugarLlegada || "")}" data-eta="${e.id}:lugarLlegada" /></label>
+              <label>Abastecimiento <input type="text" class="comp-input" value="${escapeHtml(e.abastecimiento || "")}" placeholder="Ej: Pie en tierra del km 45 al km 84,4" data-eta="${e.id}:abastecimiento" /></label>
+              <label>Límite de clasificación <input type="text" class="comp-input" value="${escapeHtml(e.limite || "")}" placeholder="Ej: 30 %" data-eta="${e.id}:limite" /></label>
+              <label>Altimetría (imagen) <input type="file" accept="image/*" data-altimetria="${e.id}" />
+                <span class="muted">${e.altimetria ? "✓ cargada" : "sin imagen"}</span>${e.altimetria ? ` <span class="link-action" data-altimetria-quitar="${e.id}">quitar</span>` : ""}</label>
+            </div>
+          </details>
           <label class="inline" style="max-width:none">Recorrido
             <input type="text" class="comp-input" value="${escapeHtml(e.recorrido)}" placeholder="Ej: Quepos-Dominical-Ciudad Cortés-Palmar Norte" data-eta="${e.id}:recorrido" />
           </label>
@@ -485,6 +507,12 @@ function renderCompetencia() {
       guardar();
       if (campo === "nombre" || campo === "fecha") { renderSelectEtapas(); renderEquipos(); }
     }));
+
+  // Altimetría (imagen reducida)
+  cont.querySelectorAll("[data-altimetria]").forEach((el) =>
+    el.addEventListener("change", () => { cargarImagen(el.files[0], 900, "image/jpeg", (url) => { const e = etapaPorId(el.dataset.altimetria); if (e) { e.altimetria = url; guardar(); renderCompetencia(); } }); }));
+  cont.querySelectorAll("[data-altimetria-quitar]").forEach((el) =>
+    el.addEventListener("click", () => { const e = etapaPorId(el.dataset.altimetriaQuitar); if (e) { delete e.altimetria; guardar(); renderCompetencia(); } }));
 
   // Metas
   cont.querySelectorAll("[data-cmeta]").forEach((el) =>
@@ -1503,12 +1531,13 @@ function renderMetasVolantes() {
   renderGeneralMV();
 }
 
-function calcularGeneralMV() {
+function calcularGeneralMV(etapasOpc) {
+  const ets = etapasOpc || estado.etapas;
   const puntos = {};  // corredorId -> total puntos
   const conteo = {};  // corredorId -> { pos: cantidad de veces }
   let maxPos = 1;
 
-  estado.etapas.forEach((e) => {
+  ets.forEach((e) => {
     (e.metas || []).forEach((m) => {
       const porCat = m.ganadoresPorCat || {};
       const aplica = catsDeItem(m); // solo cuentan las categorías a las que aplica la meta
@@ -1527,7 +1556,7 @@ function calcularGeneralMV() {
     });
   });
 
-  const posTiempos = posicionesGeneralTiempos();
+  const posTiempos = posicionesGeneralTiempos(etapasOpc);
   return estado.corredores
     .map((c) => ({ corredor: c, total: puntos[c.id] || 0, conteo: conteo[c.id] || {} }))
     .filter((f) => f.total > 0)
@@ -1654,12 +1683,13 @@ function renderPremiosMontana() {
   renderGeneralPM();
 }
 
-function calcularGeneralPM() {
+function calcularGeneralPM(etapasOpc) {
+  const ets = etapasOpc || estado.etapas;
   const puntos = {};
   // primerosPorCatPremio[corredorId][categoriaPremio] = cantidad de 1os puestos
   const primeros = {};
 
-  estado.etapas.forEach((e) => {
+  ets.forEach((e) => {
     (e.montana || []).forEach((pm) => {
       const tablaCat = estado.puntuacion.montana[pm.categoria] || {};
       const porCat = pm.ganadoresPorCat || {};
@@ -1684,7 +1714,7 @@ function calcularGeneralPM() {
   // En ciclismo la 1ª es la más dura; con la config actual (3 y 4) equivale a
   // ordenar de menor número a mayor: 3 antes que 4.
   const catsPremioOrden = Object.keys(estado.puntuacion.montana).sort((a, b) => +a - +b);
-  const posTiempos = posicionesGeneralTiempos();
+  const posTiempos = posicionesGeneralTiempos(etapasOpc);
 
   return estado.corredores
     .map((c) => ({ corredor: c, total: puntos[c.id] || 0, primeros: primeros[c.id] || {} }))
@@ -2166,6 +2196,51 @@ function listaGanadoresBol(item, tabla, cats) {
   return bloques.length ? bloques.join("") : `<p class="muted">Sin resultados registrados.</p>`;
 }
 
+
+const SECCIONES_BOLETIN = [
+  ["portada", "Portada"], ["general", "General individual"], ["equipos", "Equipos (etapa y general)"],
+  ["pasos", "Pasos de montaña y metas volantes"], ["puntos", "Clasificación por puntos"],
+  ["gmontana", "General de la montaña"], ["gmetas", "General de metas volantes"], ["jurado", "Jurado de comisarios"],
+  ["caravana", "Orden de caravana (etapa siguiente)"], ["siguiente", "Hoja de la etapa siguiente"],
+  ["altimetria", "Altimetría (etapa siguiente)"], ["suéteres", "Portadores de suéteres"], ["firmas", "Firmas"], ["dorsal", "General ordenada por dorsal"]
+];
+const SUETERES = [
+  ["amarillo", "Clasificación general individual", "SUÉTER AMARILLO"],
+  ["naranja", "Clasificación por puntos", "SUÉTER NARANJA"],
+  ["rosado", "Clasificación general de la montaña", "SUÉTER ROSADO"],
+  ["verde", "Clasificación general de metas volantes", "SUÉTER VERDE"],
+  ["blanco", "Clasificación general mejor Sub23", "SUÉTER BLANCO"],
+  ["azul", "Ganadora de etapa", "SUÉTER AZUL"]
+];
+const DIAS_ES = ["DOMINGO", "LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"];
+const MESES_ES = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"];
+function fechaLarga(iso, conDia) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  if (!m) return iso || "";
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return `${conDia ? DIAS_ES[d.getDay()] + " " : ""}${+m[3]} DE ${MESES_ES[+m[2] - 1]} ${conDia ? "" : "DE "}${m[1]}`.replace(/\s+/g, " ");
+}
+function secBol(k) { return estado.boletin.sec[k] !== false; }
+function nombreCorto(c) { return c ? escapeHtml(c.nombre) : ""; }
+
+// Portadores de suéteres: cada corredora lleva un solo suéter; si la líder ya lleva uno de mayor
+// jerarquía, el suéter pasa a la siguiente de su clasificación.
+function calcularSueteres(listas) {
+  const usados = new Set(), out = {};
+  SUETERES.forEach(([k]) => {
+    const l = listas[k] || [];
+    const lider = l[0] || null;
+    const portador = l.find((c) => !usados.has(c.id)) || null;
+    if (portador) usados.add(portador.id);
+    out[k] = { lider, portador };
+  });
+  return out;
+}
+
+function filaGeneralPuntos(lista, campo) {
+  return lista.map((f, i) => [i + 1, escapeHtml(f.corredor.dorsal), escapeHtml(f.corredor.nombre), escapeHtml(f.corredor.categoria), escapeHtml(f.corredor.equipo), f.total]);
+}
+
 function construirBoletinHTML(etapaId) {
   const idx = estado.etapas.findIndex((e) => e.id === etapaId);
   if (idx < 0) return `<p class="muted">Primero creá una etapa en “Datos de competencia”.</p>`;
@@ -2198,7 +2273,15 @@ function construirBoletinHTML(etapaId) {
   const salieron = estado.corredores.length - dns.length;
   const ordinal = ORDINALES_ETAPA[e.numero] ? `${ORDINALES_ETAPA[e.numero]} ETAPA` : `ETAPA ${e.numero}`;
 
-  let html = `
+  const kmTxt = e.km ? ` ${escapeHtml(e.km)} KM` : "";
+  let html = secBol("portada") ? `
+    <div class="bol-portada">
+      <div class="bol-encabezado">${logo(ev.logoIzq, "izq")}<div class="bol-titulo">${ev.nombre ? `<div class="bol-evento">${escapeHtml(ev.nombre)}</div>` : ""}${ev.organiza ? `<div class="bol-org">${escapeHtml(ev.organiza)}</div>` : ""}</div>${logo(ev.logoDer, "der")}</div>
+      <h1>CLASIFICACIÓN ${ordinal}</h1>
+      <h2>${escapeHtml((e.recorrido || "").toUpperCase())}${kmTxt}</h2>
+      <p>${fechaLarga(e.fecha, false)}</p>
+    </div>` : "";
+  html += `
     <div class="bol-encabezado">
       ${logo(ev.logoIzq, "izq")}
       <div class="bol-titulo">
@@ -2236,7 +2319,7 @@ function construirBoletinHTML(etapaId) {
         igual ? "mt." : tiempoBol(k, false), (i === 0 || igual) ? "" : difBol(k - lider)];
     });
   };
-  if (hasta.length > 1) {
+  if (hasta.length > 1 && secBol("general")) {
     html += `<h3 class="bol-seccion">Clasificación general individual</h3>${tablaHTML(colsEtapa, filasGen(gen))}`;
   }
 
@@ -2250,23 +2333,23 @@ function construirBoletinHTML(etapaId) {
   });
 
   // ----- Equipos
-  const eqE = calcularEquiposEtapa(e);
+  const eqE = secBol("equipos") ? calcularEquiposEtapa(e) : null;
   const filasEq = (lista) => lista.map((f, i) => [i + 1, escapeHtml(f.equipo), tiempoBol(f.seg, false),
     i === 0 || segEnteros(f.seg) === segEnteros(lista[i - 1].seg) ? (i === 0 ? "" : "mt.") : difBol(f.seg - lista[0].seg)]);
-  html += `<h3 class="bol-seccion">Clasificación por equipos de la etapa</h3>${tablaHTML(["Pos.", "Equipo", "Tiempo", "Dif."], filasEq(eqE))}`;
-  if (hasta.length > 1) {
+  if (eqE) html += `<h3 class="bol-seccion">Clasificación por equipos de la etapa</h3>${tablaHTML(["Pos.", "Equipo", "Tiempo", "Dif."], filasEq(eqE))}`;
+  if (eqE && hasta.length > 1) {
     html += `<h3 class="bol-seccion">Clasificación general por equipos</h3>${tablaHTML(["Pos.", "Equipo", "Tiempo", "Dif."], filasEq(calcularEquiposGeneral(hasta)))}`;
   }
 
   // ----- Pasos de montaña y metas volantes (varían por etapa)
-  if ((e.montana || []).length) {
+  if (secBol("pasos") && (e.montana || []).length) {
     html += `<h3 class="bol-seccion">Pasos de montaña</h3>`;
     e.montana.forEach((pm) => {
       html += `<p class="bol-paso">Paso de montaña ${escapeHtml(pm.categoria)}°: ${escapeHtml(pm.nombre)}</p>` +
         listaGanadoresBol(pm, estado.puntuacion.montana[pm.categoria] || {});
     });
   }
-  if ((e.metas || []).length) {
+  if (secBol("pasos") && (e.metas || []).length) {
     html += `<h3 class="bol-seccion">Pasos de las metas volantes</h3>`;
     e.metas.forEach((m) => {
       html += `<p class="bol-paso">Meta volante: ${escapeHtml(m.nombre)}</p>` + listaGanadoresBol(m, estado.puntuacion.metasVolantes);
@@ -2279,16 +2362,96 @@ function construirBoletinHTML(etapaId) {
   const posGen = posicionesGeneralTiempos(hasta);
   const conPts = Object.keys(ptsGen).map(corredorPorId).filter(Boolean).sort((a, b) =>
     (ptsGen[b.id] - ptsGen[a.id]) || ((ptsEt[b.id] || 0) - (ptsEt[a.id] || 0)) || ((posGen[a.id] || 9999) - (posGen[b.id] || 9999)));
-  if (conPts.length) {
+  if (conPts.length && secBol("puntos")) {
     html += `<h3 class="bol-seccion">Clasificación por puntos de la etapa y general</h3>` +
       tablaHTML(["Pos.", "Dorsal", "Nombre", "Categ.", "Equipo", "Pts. etapa", "Pts. general"],
         conPts.map((c, i) => [i + 1, escapeHtml(c.dorsal), escapeHtml(c.nombre), escapeHtml(c.categoria), escapeHtml(c.equipo), ptsEt[c.id] || 0, ptsGen[c.id]]));
   }
 
-  if (estado.boletin.notas && estado.boletin.notas.trim()) {
-    html += `<h3 class="bol-seccion">Observaciones</h3><p class="bol-notas">${escapeHtml(estado.boletin.notas).replace(/\n/g, "<br>")}</p>`;
+  // ----- Generales acumuladas de montaña y metas volantes
+  const gPM = calcularGeneralPM(hasta), gMV = calcularGeneralMV(hasta);
+  if (secBol("gmontana") && gPM.length) {
+    html += `<h3 class="bol-seccion">Clasificación general de la montaña</h3>${tablaHTML(["Pos.", "Dorsal", "Nombre", "Categ.", "Equipo", "Puntos"], filaGeneralPuntos(gPM))}`;
   }
-  if (ev.comisario) html += `<p class="bol-firma">Comisario: ${escapeHtml(ev.comisario)}</p>`;
+  if (secBol("gmetas") && gMV.length) {
+    html += `<h3 class="bol-seccion">Clasificación general de metas volantes</h3>${tablaHTML(["Pos.", "Dorsal", "Nombre", "Categ.", "Equipo", "Puntos"], filaGeneralPuntos(gMV))}`;
+  }
+
+  // ----- Jurado de comisarios y observaciones
+  const juradoTxt = ((estado.boletin.juradoTxt || {})[etapaId] || "").trim();
+  const notas = (estado.boletin.notas || "").trim();
+  if (secBol("jurado") && (juradoTxt || notas)) {
+    html += `<h3 class="bol-seccion">Boletín del Jurado de Comisarios</h3>`;
+    if (juradoTxt) html += `<p class="bol-notas">${escapeHtml(juradoTxt).replace(/\n/g, "<br>")}</p>`;
+    if (notas) html += `<p class="bol-notas">${escapeHtml(notas).replace(/\n/g, "<br>")}</p>`;
+  }
+
+  // ----- Etapa siguiente: caravana, hoja, altimetría
+  const sig = estado.etapas[idx + 1];
+  if (sig) {
+    const ordSig = ORDINALES_ETAPA[sig.numero] ? `${ORDINALES_ETAPA[sig.numero]} ETAPA` : `ETAPA ${sig.numero}`;
+    if (secBol("caravana")) {
+      const eqGen = calcularEquiposGeneral(hasta).map((f) => f.equipo);
+      const usaRifa = !eqGen.length && (estado.caravana || []).length;
+      const orden = usaRifa ? estado.caravana.map((o) => o.equipo) : eqGen;
+      if (orden.length) html += `<h3 class="bol-seccion">Orden de caravana para la ${ordSig.toLowerCase()}</h3><p class="muted no-print">${usaRifa ? "Según la rifa de la pestaña Equipos." : "Según la clasificación general por equipos."}</p>` +
+        tablaHTML(["Orden", "Equipo"], orden.map((q, i) => [i + 1, escapeHtml(q)]));
+    }
+    if (secBol("siguiente")) {
+      const dato = (t, v) => (v ? `<tr><th>${t}</th><td>${escapeHtml(v)}</td></tr>` : "");
+      const lista = (arr) => (arr || []).map((x, i) => `${i + 1}. ${escapeHtml(x.nombre)}`).join("<br>");
+      html += `<div class="bol-pagina bol-siguiente"><h3 class="bol-seccion">${ordSig} · ${fechaLarga(sig.fecha, true)}</h3>
+        <p class="bol-paso">${escapeHtml((sig.recorrido || "").toUpperCase())}${sig.km ? " KM " + escapeHtml(sig.km) : ""}</p>
+        <table class="bol-hoja">
+          ${dato("Hora de salida / Time to start", sig.salida)}${dato("Sitio de salida / Place to start", sig.sitioSalida)}
+          ${dato("Inicio de firmas / Signature", sig.firmaIni)}${dato("Fin de firmas / Finish signature", sig.firmaFin)}
+          ${dato("Kilómetro 0", sig.km0)}
+          <tr><th>Metas volantes / Sprints</th><td>${(sig.metas || []).length ? lista(sig.metas) : "No hay"}</td></tr>
+          <tr><th>Premios de montaña / Mountain</th><td>${(sig.montana || []).length ? (sig.montana || []).map((x, i) => `${i + 1}. ${escapeHtml(x.nombre)} (${escapeHtml(x.categoria)}ª cat.)`).join("<br>") : "No hay"}</td></tr>
+          ${dato("Lugar de llegada / Place to finish", sig.lugarLlegada)}${dato("Abastecimiento / Feeding", sig.abastecimiento)}${dato("Límite de clasificación / Time limit", sig.limite)}
+        </table></div>`;
+    }
+    if (secBol("altimetria") && sig.altimetria) {
+      html += `<h3 class="bol-seccion">Altimetría ${ordSig.toLowerCase()}</h3><div class="bol-altimetria"><img src="${sig.altimetria}" alt="Altimetría" /></div>`;
+    }
+  }
+
+  // ----- Portadores de suéteres
+  if (secBol("suéteres")) {
+    const catJ = estado.boletin.catJoven || (cats.find((c) => /sub\s*-?\s*23/i.test(c)) || categoriasCorredores().find((c) => /sub\s*-?\s*23/i.test(c)) || "");
+    const listas = {
+      amarillo: gen.map((f) => f.corredor),
+      naranja: conPts,
+      rosado: gPM.map((f) => f.corredor),
+      verde: gMV.map((f) => f.corredor),
+      blanco: gen.filter((f) => f.corredor.categoria === catJ).map((f) => f.corredor),
+      azul: corrOrden
+    };
+    const sut = calcularSueteres(listas), pat = estado.boletin.patroc || {};
+    html += `<h3 class="bol-seccion">Portadores de suéteres de líder</h3>` +
+      tablaHTML(["Clasificación", "Patrocinador titular", "Suéter", "Líder", "Portador próxima etapa"],
+        SUETERES.map(([k, nom, sue]) => {
+          const x = sut[k], t = (c) => c ? `${escapeHtml(c.nombre)}<br><span class="muted">${escapeHtml(c.equipo)}</span>` : "—";
+          return [escapeHtml(nom), escapeHtml(pat[k] || ""), `<span class="bol-sueter bol-s-${k}"></span> ${sue}`, t(x.lider), t(x.portador)];
+        }).concat([[ "Clasificación general por equipos", escapeHtml(pat.equipos || ""), "DORSALES AMARILLOS", (calcularEquiposGeneral(hasta)[0] || {}).equipo ? escapeHtml(calcularEquiposGeneral(hasta)[0].equipo) : "—", "" ]]));
+  }
+
+  // ----- Firmas
+  if (secBol("firmas")) {
+    const f = estado.boletin.firmas || {};
+    html += `<div class="bol-firmas">${[["admin", "DIRECTOR ADMINISTRATIVO"], ["deportivo", "DIRECTOR DEPORTIVO"], ["crono", "CRONOMETRAJE Y RESULTADOS"]].map(([k, r]) =>
+      `<div><div class="bol-linea">${escapeHtml(f[k] || "")}</div><div>${r}</div></div>`).join("")}</div>`;
+    if (ev.comisario) html += `<p class="bol-firma">Comisario: ${escapeHtml(ev.comisario)}</p>`;
+  }
+
+  // ----- General ordenada por dorsal
+  if (secBol("dorsal") && gen.length) {
+    const lider = gen[0].totalSeg;
+    const ord = gen.slice().sort((a, b) => (parseFloat(a.corredor.dorsal) || 1e9) - (parseFloat(b.corredor.dorsal) || 1e9));
+    html += `<div class="bol-pagina"><h3 class="bol-seccion">Clasificación general ordenada por dorsal · después de la ${ordinal.toLowerCase()}</h3>
+      <table class="bol-tabla bol-dorsal"><thead><tr><th>Dor</th><th>Cls</th><th>Apellido, Nombre</th><th>Cat</th><th>Equipo</th><th>Tiempo</th></tr></thead><tbody>${
+      ord.map((f) => `<tr><td>${escapeHtml(f.corredor.dorsal)}</td><td>${gen.indexOf(f) + 1}</td><td>${escapeHtml(f.corredor.nombre)}</td><td>${escapeHtml((f.corredor.categoria || "").charAt(0))}</td><td>${escapeHtml(f.corredor.equipo)}</td><td>${f.totalSeg === lider ? "" : difBol(f.totalSeg - lider).replace("+", "") + " m"}</td></tr>`).join("")}</tbody></table></div>`;
+  }
   return html;
 }
 
@@ -2310,28 +2473,42 @@ function renderBoletin() {
     b.cats = $$("#bol-cats [data-bol-cat]").filter((x) => x.checked).map((x) => x.dataset.bolCat);
     guardar(); renderBoletin();
   }));
+  // secciones
+  $("#bol-secciones").innerHTML = SECCIONES_BOLETIN.map(([k, t]) => `<label><input type="checkbox" data-bol-sec="${k}" ${secBol(k) ? "checked" : ""}/> ${t}</label>`).join("");
+  $$("#bol-secciones [data-bol-sec]").forEach((el) => el.addEventListener("change", () => { b.sec[el.dataset.bolSec] = el.checked; guardar(); renderBoletin(); }));
+  // suéteres: patrocinadores, categoría joven, firmas
+  const setv = (id, v) => { const el = $(id); if (el && document.activeElement !== el) el.value = v || ""; };
+  SUETERES.forEach(([k]) => setv("#bol-pat-" + k, b.patroc[k]));
+  setv("#bol-pat-equipos", b.patroc.equipos);
+  ["admin", "deportivo", "crono"].forEach((k) => setv("#bol-firma-" + k, b.firmas[k]));
+  $("#bol-catjoven").innerHTML = `<option value="">(automática: Sub23)</option>` + cats.map((c) => `<option value="${escapeHtml(c)}" ${b.catJoven === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
+  setv("#bol-jurado", (b.juradoTxt || {})[b.etapaId] || "");
   $("#bol-logo-izq-estado").textContent = estado.evento.logoIzq ? "✓ cargado" : "sin logo";
   $("#bol-logo-der-estado").textContent = estado.evento.logoDer ? "✓ cargado" : "sin logo";
   doc.innerHTML = construirBoletinHTML(b.etapaId);
 }
 
-// Reduce el logo (máx. 160 px de alto) para no llenar el almacenamiento del navegador
-function cargarLogo(file, campo) {
+// Reduce una imagen (por ancho o alto máximo) para no llenar el almacenamiento del navegador
+function cargarImagen(file, maxLado, tipo, cb) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
     const img = new Image();
     img.onload = () => {
-      const k = Math.min(1, 160 / img.height), c = document.createElement("canvas");
+      const k = Math.min(1, maxLado / (tipo === "image/png" ? img.height : img.width)), c = document.createElement("canvas");
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      estado.evento[campo] = c.toDataURL("image/png");
-      guardar(); renderBoletin();
+      const ctx = c.getContext("2d");
+      if (tipo !== "image/png") { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); }
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      cb(c.toDataURL(tipo, 0.8));
     };
     img.onerror = () => alert("No se pudo leer la imagen.");
     img.src = reader.result;
   };
   reader.readAsDataURL(file);
+}
+function cargarLogo(file, campo) {
+  cargarImagen(file, 160, "image/png", (url) => { estado.evento[campo] = url; guardar(); renderBoletin(); });
 }
 
 function imprimirBoletin() {
@@ -2349,6 +2526,10 @@ function initBoletin() {
   $("#bol-logo-izq-quitar").addEventListener("click", () => { delete estado.evento.logoIzq; guardar(); renderBoletin(); });
   $("#bol-logo-der-quitar").addEventListener("click", () => { delete estado.evento.logoDer; guardar(); renderBoletin(); });
   $("#btn-imprimir-boletin").addEventListener("click", imprimirBoletin);
+  [...SUETERES.map(([k]) => k), "equipos"].forEach((k) => $("#bol-pat-" + k).addEventListener("change", (e) => { estado.boletin.patroc[k] = e.target.value.trim(); guardar(); renderBoletin(); }));
+  ["admin", "deportivo", "crono"].forEach((k) => $("#bol-firma-" + k).addEventListener("change", (e) => { estado.boletin.firmas[k] = e.target.value.trim(); guardar(); renderBoletin(); }));
+  $("#bol-catjoven").addEventListener("change", (e) => { estado.boletin.catJoven = e.target.value; guardar(); renderBoletin(); });
+  $("#bol-jurado").addEventListener("change", (ev) => { estado.boletin.juradoTxt[estado.boletin.etapaId] = ev.target.value; guardar(); renderBoletin(); });
 }
 
 document.addEventListener("DOMContentLoaded", init);
