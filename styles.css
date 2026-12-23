@@ -12,7 +12,7 @@
 * { box-sizing: border-box; }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: "Segoe UI", "Segoe UI Variable", Tahoma, Arial, sans-serif;
   margin: 0;
   background: var(--gris);
   color: var(--texto);
@@ -191,7 +191,7 @@ hr { border: none; border-top: 1px solid var(--gris-borde); margin: 16px 0; }
   margin-bottom: 14px;
 }
 .crono-display {
-  font-family: "Courier New", monospace;
+  font-family: inherit; font-variant-numeric: tabular-nums;
   font-size: 2.2rem;
   font-weight: 700;
   color: var(--azul-osc);
@@ -333,3 +333,9 @@ hr { border: none; border-top: 1px solid var(--gris-borde); margin: 16px 0; }
 .bol-firmas > div { flex: 1; } .bol-linea { border-bottom: 1px solid #333; min-height: 24px; margin-bottom: 4px; }
 .bol-dorsal { column-count: 1; font-size: 0.75rem; }
 @media print { .bol-sueter { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* Tipografía única: Segoe UI en toda la app (campos y botones también) */
+button, input, select, textarea { font-family: inherit; }
+
+/* Configuración del evento: campos uno debajo de otro */
+#config-evento .grid { grid-template-columns: minmax(220px, 420px); }
