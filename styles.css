@@ -23,7 +23,7 @@ body {
   background: linear-gradient(135deg, var(--azul), var(--azul-osc));
   color: #fff;
   padding: 18px 20px;
-  text-align: center;
+  text-align: left;
 }
 .app-header h1 { margin: 0; font-size: 1.5rem; }
 .subtitle { margin: 4px 0 0; opacity: 0.9; font-size: 0.9rem; }
