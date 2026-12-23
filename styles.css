@@ -339,3 +339,12 @@ button, input, select, textarea { font-family: inherit; }
 
 /* Configuración del evento: campos uno debajo de otro */
 #config-evento .grid { grid-template-columns: minmax(220px, 420px); }
+
+/* Saltos de página del boletín (en pantalla se ve una línea; al imprimir corta la hoja) */
+.bol-salto { border-top: 2px dashed #cbd5e1; margin: 22px 0; }
+@media print { .bol-salto { border: 0; margin: 0; break-after: page; height: 0; } }
+@media print {
+  @page { margin: 10mm; }
+  .bol-tabla th, .bol-tabla td { padding: 1px 5px; }
+  .bol-seccion { margin: 8px 0 4px; }
+}

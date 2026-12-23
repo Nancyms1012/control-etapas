@@ -149,3 +149,7 @@ estado = {
 - `ejemplos/vuelta-femenina-2025-respaldo.json`: Vuelta Femenina 2025 completa (5 etapas, 82 corredoras) cargada desde los PDF oficiales (`tools`-style parser en pgtest, no incluido). Se importa en Respaldo → Importar JSON. REEMPLAZA los datos del navegador: exportar antes.
 - Validado contra los PDF: general individual de cada etapa y tiempos (80/80 y 75/75 tras etapas 4 y 5, con la sanción de 20 s de la etapa 4 y la de 20 s + 20 % de puntos de la etapa 5), general de puntos, montaña, metas y equipos de la etapa 5 sin diferencias.
 - Orden de caravana: por defecto = mejor corredora de cada equipo en la general individual (coincide con el PDF tras etapa 1; en etapas 2-4 el comisario movió equipos del final), con texto manual por etapa (`boletin.caravanaTxt`).
+
+## v19 – páginas del boletín como el oficial
+- `construirBoletinHTML` arma el boletín en grupos (`pg[...]`, función `cierra`) y los une con `.bol-salto` (salto de página al imprimir) en el orden oficial: portada · etapa · (Sub23 etapa + equipos etapa) · (pasos + puntos etapa) · general individual · (general Sub23 + general equipos) · (puntos general + montaña + metas + caravana) · (jurado + hoja siguiente) · (altimetría + suéteres + firmas) · general por dorsal. Con una sola etapa los puntos van en una tabla combinada.
+- Pendientes con Nancy: criterio del orden de caravana (cree que influye la posición del equipo; ella lo verifica), revisar Top 10 de Puntuación vs Guía Técnica, validación con Vuelta Juvenil el próximo año, nube (Workers KV) aprobada para más adelante.

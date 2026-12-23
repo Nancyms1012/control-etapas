@@ -2303,6 +2303,8 @@ function construirBoletinHTML(etapaId) {
   const salieron = estado.corredores.length - dns.length;
   const ordinal = ORDINALES_ETAPA[e.numero] ? `${ORDINALES_ETAPA[e.numero]} ETAPA` : `ETAPA ${e.numero}`;
 
+  const pg = {};
+  const cierra = (k) => { pg[k] = (pg[k] || "") + html; html = ""; };
   const kmTxt = e.km ? ` ${escapeHtml(e.km)} KM` : "";
   let html = secBol("portada") ? `
     <div class="bol-portada">
@@ -2311,6 +2313,7 @@ function construirBoletinHTML(etapaId) {
       <h2>${escapeHtml((e.recorrido || "").toUpperCase())}${kmTxt}</h2>
       <p>${fechaLarga(e.fecha, false)}</p>
     </div>` : "";
+  cierra("portada");
   html += `
     <div class="bol-encabezado">
       ${logo(ev.logoIzq, "izq")}
@@ -2336,6 +2339,7 @@ function construirBoletinHTML(etapaId) {
       ${dnf.length ? `<div>DNF: dorsal(es) ${dnf.map(escapeHtml).join(", ")}</div>` : ""}
       ${dsq.length ? `<div>DSQ: dorsal(es) ${dsq.map(escapeHtml).join(", ")}</div>` : ""}
     </div>`;
+  cierra("etapa");
 
   // ----- General individual (si hay más de una etapa)
   const gen = calcularGeneral(hasta).filter((f) => f.posicion);
@@ -2352,13 +2356,16 @@ function construirBoletinHTML(etapaId) {
   if (hasta.length > 1 && secBol("general")) {
     html += `<h3 class="bol-seccion">Clasificación general individual</h3>${tablaHTML(colsEtapa, filasGen(gen))}`;
   }
+  cierra("gen");
 
   // ----- Por categoría (las que se marcaron)
   cats.forEach((cat) => {
     const deCat = corrOrden.filter((c) => c.categoria === cat);
     html += `<h3 class="bol-seccion">Clasificación de la etapa · ${escapeHtml(cat)}</h3>${tablaHTML(colsEtapa, filasEtapa(deCat))}`;
+    cierra("subE");
     if (hasta.length > 1) {
       html += `<h3 class="bol-seccion">Clasificación general · ${escapeHtml(cat)}</h3>${tablaHTML(colsEtapa, filasGen(gen.filter((f) => f.corredor.categoria === cat)))}`;
+      cierra("subG");
     }
   });
 
@@ -2367,9 +2374,11 @@ function construirBoletinHTML(etapaId) {
   const filasEq = (lista) => lista.map((f, i) => [i + 1, escapeHtml(f.equipo), tiempoBol(f.seg, false),
     i === 0 || segEnteros(f.seg) === segEnteros(lista[i - 1].seg) ? (i === 0 ? "" : "mt.") : difBol(f.seg - lista[0].seg)]);
   if (eqE) html += `<h3 class="bol-seccion">Clasificación por equipos de la etapa</h3>${tablaHTML(["Pos.", "Equipo", "Tiempo", "Dif."], filasEq(eqE))}`;
+  cierra("eqE");
   if (eqE && hasta.length > 1) {
     html += `<h3 class="bol-seccion">Clasificación general por equipos</h3>${tablaHTML(["Pos.", "Equipo", "Tiempo", "Dif."], filasEq(calcularEquiposGeneral(hasta)))}`;
   }
+  cierra("eqG");
 
   // ----- Pasos de montaña y metas volantes (varían por etapa)
   if (secBol("pasos") && (e.montana || []).length) {
@@ -2385,6 +2394,7 @@ function construirBoletinHTML(etapaId) {
       html += `<p class="bol-paso">Meta volante: ${escapeHtml(m.nombre)}</p>` + listaGanadoresBol(m, estado.puntuacion.metasVolantes);
     });
   }
+  cierra("pasos");
 
   // ----- Puntos (Top 10 de la etapa + metas volantes)
   const ptsEt = puntosEtapaBoletin(e), ptsGen = {};
@@ -2392,10 +2402,22 @@ function construirBoletinHTML(etapaId) {
   const posGen = posicionesGeneralTiempos(hasta);
   const conPts = Object.keys(ptsGen).map(corredorPorId).filter(Boolean).sort((a, b) =>
     (ptsGen[b.id] - ptsGen[a.id]) || ((ptsEt[b.id] || 0) - (ptsEt[a.id] || 0)) || ((posGen[a.id] || 9999) - (posGen[b.id] || 9999)));
+  const colsPts = ["Pos.", "Dorsal", "Nombre", "Categ.", "Equipo"];
   if (conPts.length && secBol("puntos")) {
-    html += `<h3 class="bol-seccion">Clasificación por puntos de la etapa y general</h3>` +
-      tablaHTML(["Pos.", "Dorsal", "Nombre", "Categ.", "Equipo", "Pts. etapa", "Pts. general"],
-        conPts.map((c, i) => [i + 1, escapeHtml(c.dorsal), escapeHtml(c.nombre), escapeHtml(c.categoria), escapeHtml(c.equipo), ptsEt[c.id] || 0, ptsGen[c.id]]));
+    if (hasta.length === 1) {
+      html += `<h3 class="bol-seccion">Clasificación por puntos de la etapa y general</h3>` +
+        tablaHTML(colsPts.concat(["Pts. etapa", "Pts. general"]),
+          conPts.map((c, i) => [i + 1, escapeHtml(c.dorsal), escapeHtml(c.nombre), escapeHtml(c.categoria), escapeHtml(c.equipo), ptsEt[c.id] || 0, ptsGen[c.id]]));
+      cierra("ptsE");
+    } else {
+      const deEtapa = conPts.filter((c) => ptsEt[c.id]).sort((a, b) => (ptsEt[b.id] - ptsEt[a.id]) || ((posGen[a.id] || 9999) - (posGen[b.id] || 9999)));
+      if (deEtapa.length) html += `<h3 class="bol-seccion">Clasificación por puntos de la etapa</h3>` +
+        tablaHTML(colsPts.concat(["Puntos"]), deEtapa.map((c, i) => [i + 1, escapeHtml(c.dorsal), escapeHtml(c.nombre), escapeHtml(c.categoria), escapeHtml(c.equipo), ptsEt[c.id]]));
+      cierra("ptsE");
+      html += `<h3 class="bol-seccion">Clasificación general por puntos</h3>` +
+        tablaHTML(colsPts.concat(["Puntos"]), conPts.map((c, i) => [i + 1, escapeHtml(c.dorsal), escapeHtml(c.nombre), escapeHtml(c.categoria), escapeHtml(c.equipo), ptsGen[c.id]]));
+      cierra("ptsG");
+    }
   }
 
   // ----- Generales acumuladas de montaña y metas volantes
@@ -2406,6 +2428,7 @@ function construirBoletinHTML(etapaId) {
   if (secBol("gmetas") && gMV.length) {
     html += `<h3 class="bol-seccion">Clasificación general de metas volantes</h3>${tablaHTML(["Pos.", "Dorsal", "Nombre", "Categ.", "Equipo", "Puntos"], filaGeneralPuntos(gMV))}`;
   }
+  cierra("gcl");
 
   // ----- Jurado de comisarios y observaciones
   const juradoTxt = ((estado.boletin.juradoTxt || {})[etapaId] || "").trim();
@@ -2422,6 +2445,7 @@ function construirBoletinHTML(etapaId) {
     if (juradoTxt) html += `<p class="bol-notas">${escapeHtml(juradoTxt).replace(/\n/g, "<br>")}</p>`;
     if (notas) html += `<p class="bol-notas">${escapeHtml(notas).replace(/\n/g, "<br>")}</p>`;
   }
+  cierra("jur");
 
   // ----- Etapa siguiente: caravana, hoja, altimetría
   const sig = estado.etapas[idx + 1];
@@ -2439,10 +2463,11 @@ function construirBoletinHTML(etapaId) {
       if (orden.length) html += `<h3 class="bol-seccion">Orden de caravana para la ${ordSig.toLowerCase()}</h3><p class="muted no-print">${nota}</p>` +
         tablaHTML(["Orden", "Equipo"], orden.map((q, i) => [i + 1, escapeHtml(q)]));
     }
+    cierra("cara");
     if (secBol("siguiente")) {
       const dato = (t, v) => (v ? `<tr><th>${t}</th><td>${escapeHtml(v)}</td></tr>` : "");
       const lista = (arr) => (arr || []).map((x, i) => `${i + 1}. ${escapeHtml(x.nombre)}`).join("<br>");
-      html += `<div class="bol-pagina bol-siguiente"><h3 class="bol-seccion">${ordSig} · ${fechaLarga(sig.fecha, true)}</h3>
+      html += `<div class="bol-siguiente"><h3 class="bol-seccion">${ordSig} · ${fechaLarga(sig.fecha, true)}</h3>
         <p class="bol-paso">${escapeHtml((sig.recorrido || "").toUpperCase())}${sig.km ? " KM " + escapeHtml(sig.km) : ""}</p>
         <table class="bol-hoja">
           ${dato("Hora de salida / Time to start", sig.salida)}${dato("Sitio de salida / Place to start", sig.sitioSalida)}
@@ -2453,9 +2478,11 @@ function construirBoletinHTML(etapaId) {
           ${dato("Lugar de llegada / Place to finish", sig.lugarLlegada)}${dato("Abastecimiento / Feeding", sig.abastecimiento)}${dato("Límite de clasificación / Time limit", sig.limite || (estado.evento.limitePct ? estado.evento.limitePct + " %" : ""))}
         </table></div>`;
     }
+    cierra("hoja");
     if (secBol("altimetria") && sig.altimetria) {
       html += `<h3 class="bol-seccion">Altimetría ${ordSig.toLowerCase()}</h3><div class="bol-altimetria"><img src="${sig.altimetria}" alt="Altimetría" /></div>`;
     }
+    cierra("alt");
   }
 
   // ----- Portadores de suéteres
@@ -2478,6 +2505,8 @@ function construirBoletinHTML(etapaId) {
         }).concat([[ "Clasificación general por equipos", escapeHtml(pat.equipos || ""), "DORSALES AMARILLOS", (calcularEquiposGeneral(hasta)[0] || {}).equipo ? escapeHtml(calcularEquiposGeneral(hasta)[0].equipo) : "—", "" ]]));
   }
 
+  cierra("sue");
+
   // ----- Firmas
   if (secBol("firmas")) {
     const f = estado.boletin.firmas || {};
@@ -2485,16 +2514,33 @@ function construirBoletinHTML(etapaId) {
       `<div><div class="bol-linea">${escapeHtml(f[k] || "")}</div><div>${r}</div></div>`).join("")}</div>`;
     if (ev.comisario) html += `<p class="bol-firma">Comisario: ${escapeHtml(ev.comisario)}</p>`;
   }
+  cierra("fir");
 
   // ----- General ordenada por dorsal
   if (secBol("dorsal") && gen.length) {
     const lider = gen[0].totalSeg;
     const ord = gen.slice().sort((a, b) => (parseFloat(a.corredor.dorsal) || 1e9) - (parseFloat(b.corredor.dorsal) || 1e9));
-    html += `<div class="bol-pagina"><h3 class="bol-seccion">Clasificación general ordenada por dorsal · después de la ${ordinal.toLowerCase()}</h3>
+    html += `<div><h3 class="bol-seccion">Clasificación general ordenada por dorsal · después de la ${ordinal.toLowerCase()}</h3>
       <table class="bol-tabla bol-dorsal"><thead><tr><th>Dor</th><th>Cls</th><th>Apellido, Nombre</th><th>Cat</th><th>Equipo</th><th>Tiempo</th></tr></thead><tbody>${
       ord.map((f) => `<tr><td>${escapeHtml(f.corredor.dorsal)}</td><td>${gen.indexOf(f) + 1}</td><td>${escapeHtml(f.corredor.nombre)}</td><td>${escapeHtml(f.corredor.categoria || "")}</td><td>${escapeHtml(f.corredor.equipo)}</td><td>${f.totalSeg === lider ? "" : difBol(f.totalSeg - lider).replace("+", "") + " m"}</td></tr>`).join("")}</tbody></table></div>`;
   }
-  return html;
+  cierra("dor");
+
+  // Orden y páginas como en el boletín oficial: cada grupo empieza en página nueva
+  const SALTO = '<div class="bol-salto"></div>';
+  const g = (...k) => k.map((x) => pg[x] || "").join("");
+  const grupos = [
+    g("etapa"),
+    g("subE", "eqE"),
+    g("pasos", "ptsE"),
+    g("gen"),
+    g("subG", "eqG"),
+    g("ptsG", "gcl", "cara"),
+    g("jur", "hoja"),
+    g("alt", "sue", "fir"),
+    g("dor")
+  ].filter((x) => x.trim());
+  return (pg.portada || "") + grupos.join(SALTO);
 }
 
 function renderBoletin() {
