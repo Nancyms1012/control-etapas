@@ -2492,7 +2492,7 @@ function construirBoletinHTML(etapaId) {
     const ord = gen.slice().sort((a, b) => (parseFloat(a.corredor.dorsal) || 1e9) - (parseFloat(b.corredor.dorsal) || 1e9));
     html += `<div class="bol-pagina"><h3 class="bol-seccion">Clasificación general ordenada por dorsal · después de la ${ordinal.toLowerCase()}</h3>
       <table class="bol-tabla bol-dorsal"><thead><tr><th>Dor</th><th>Cls</th><th>Apellido, Nombre</th><th>Cat</th><th>Equipo</th><th>Tiempo</th></tr></thead><tbody>${
-      ord.map((f) => `<tr><td>${escapeHtml(f.corredor.dorsal)}</td><td>${gen.indexOf(f) + 1}</td><td>${escapeHtml(f.corredor.nombre)}</td><td>${escapeHtml((f.corredor.categoria || "").charAt(0))}</td><td>${escapeHtml(f.corredor.equipo)}</td><td>${f.totalSeg === lider ? "" : difBol(f.totalSeg - lider).replace("+", "") + " m"}</td></tr>`).join("")}</tbody></table></div>`;
+      ord.map((f) => `<tr><td>${escapeHtml(f.corredor.dorsal)}</td><td>${gen.indexOf(f) + 1}</td><td>${escapeHtml(f.corredor.nombre)}</td><td>${escapeHtml(f.corredor.categoria || "")}</td><td>${escapeHtml(f.corredor.equipo)}</td><td>${f.totalSeg === lider ? "" : difBol(f.totalSeg - lider).replace("+", "") + " m"}</td></tr>`).join("")}</tbody></table></div>`;
   }
   return html;
 }
