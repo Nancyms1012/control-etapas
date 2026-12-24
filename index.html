@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Control de Etapas · Ciclismo</title>
-  <link rel="stylesheet" href="styles.css?v=19" />
+  <link rel="stylesheet" href="styles.css?v=20" />
 </head>
 <body>
   <header class="app-header no-print">
@@ -181,6 +181,17 @@
 
         <!-- SUB: Tiempos -->
         <div class="subpanel" id="subtab-tiempos">
+          <!-- Subir tiempos desde CSV (arriba, para que se vea sin bajar) -->
+          <div class="card no-print csv-tiempos">
+            <div class="btn-row">
+              <button class="btn primary" id="btn-importar-tiempos">📥 Subir CSV de tiempos</button>
+              <button class="btn" id="btn-plantilla-tiempos">📄 Descargar plantilla</button>
+              <input type="file" id="file-tiempos" accept=".csv,text/csv" hidden />
+            </div>
+            <p class="muted">El CSV lleva las columnas <code>dorsal, tiempo</code> (formato h:mm:ss). Actualiza los tiempos de los dorsales que vengan y deja el resto igual.</p>
+            <div id="tiempos-msg" class="muted"></div>
+          </div>
+
           <!-- Cronómetro (solo modo tiempo) -->
           <div id="crono-box" class="crono-box no-print">
             <div class="crono-display" id="crono-display">0:00:00.0</div>
@@ -223,13 +234,8 @@
             </table>
           </div>
           <div class="btn-row no-print" style="margin-top:10px">
-            <button class="btn no-print" id="btn-imprimir-etapa">🖨️ Imprimir / PDF etapa</button>
-            <button class="btn" id="btn-importar-tiempos">📥 Subir CSV de tiempos</button>
-            <button class="btn" id="btn-plantilla-tiempos">📄 Descargar plantilla</button>
-            <input type="file" id="file-tiempos" accept=".csv,text/csv" hidden />
+            <button class="btn no-print" id="btn-imprimir-etapa">🖨 Imprimir / PDF etapa</button>
           </div>
-          <p class="muted no-print">El CSV lleva las columnas <code>dorsal, tiempo</code> (formato h:mm:ss). Actualiza los tiempos de los dorsales que vengan y deja el resto igual.</p>
-          <div id="tiempos-msg" class="muted no-print"></div>
         </div>
 
         <!-- SUB: Metas Volantes (registro de ganadores) -->
@@ -459,6 +465,6 @@
     <span id="save-status">Guardado automático activo</span>
   </footer>
 
-  <script src="app.js?v=19"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>
